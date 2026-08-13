@@ -3,7 +3,12 @@ import { Cron } from '@nestjs/schedule';
 import { HotspotGateway } from '../gateway/hotspot.gateway';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../services/ai.service';
-import { TwitterService } from '../services/twitter.service';
+import { TwitterTikHubAdapter } from '../tikhub/adapters/twitter.tikhub.adapter';
+import { WeiboTikHubAdapter } from '../tikhub/adapters/weibo.tikhub.adapter';
+import { DouyinTikHubAdapter } from '../tikhub/adapters/douyin.tikhub.adapter';
+import { XiaohongshuTikHubAdapter } from '../tikhub/adapters/xiaohongshu.tikhub.adapter';
+import { ZhihuTikHubAdapter } from '../tikhub/adapters/zhihu.tikhub.adapter';
+import { KuaishouTikHubAdapter } from '../tikhub/adapters/kuaishou.tikhub.adapter';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
 import { EmailService } from '../services/email.service';
@@ -14,12 +19,21 @@ import { KEYWORD_GROUPS, X_ACCOUNTS, REDDIT_SUBREDDITS } from '../rss-feeds/feed
 import type { SourceTier, XAccountConfig } from '../rss-feeds/feeds.config';
 import type { SearchResult } from '../types';
 import { getAuthorityScore, resolveClusterKey, planClusterMains, type ClusterClaim } from '../utils/authority';
-import { tokenizeTitle, eventKeyToClusterKey } from '../utils/title-cluster';
+import { tokenizeTitle, eventKeyToClusterKey, computeClusterKey } from '../utils/title-cluster';
 import { needsKeywordPrefilter, titleLooksAiRelated, looksLikeNonNewsPage } from '../utils/keyword-prefilter';
+import { scoreTrendingRank } from '../utils/trending-score';
+import { computeEngagementScore, classifyViral, type EngagementWeights } from './virality';
 
 const MAX_AGE_HOURS = 2 * 24;
 const TWITTER_QUOTA = 15;
 const OTHER_QUOTA = 10;
+
+// Viral detector constants — match X-Spider's config.yaml defaults exactly.
+const ENGAGEMENT_WEIGHTS: EngagementWeights = { likeWeight: 1.0, retweetWeight: 2.0, quoteWeight: 2.0 };
+const VIRAL_BASELINE_WINDOW = 20;
+const VIRAL_MULTIPLIER = 5.0;
+const VIRAL_TOP_N = 5;
+const VIRAL_MIN_BASELINE_SAMPLES = 5;
 
 /** Result of the concurrent analyze segment for one keyword search item. */
 type AnalyzedKeywordItem = {
@@ -73,7 +87,12 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly gateway: HotspotGateway,
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
-    private readonly twitterService: TwitterService,
+    private readonly twitterAdapter: TwitterTikHubAdapter,
+    private readonly weiboAdapter: WeiboTikHubAdapter,
+    private readonly douyinAdapter: DouyinTikHubAdapter,
+    private readonly xiaohongshuAdapter: XiaohongshuTikHubAdapter,
+    private readonly zhihuAdapter: ZhihuTikHubAdapter,
+    private readonly kuaishouAdapter: KuaishouTikHubAdapter,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
     private readonly emailService: EmailService,
@@ -146,6 +165,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
         this.processDefaultSources(),
         this.processXAccounts(),
         this.processRedditSources(),
+        this.processTikHubTrending(),
       ]);
       this.emitProgress('sources_done');
 
@@ -405,7 +425,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     // Pull last tweets in parallel — twitterapi.io's RateLimiter inside TwitterService serializes them.
     const settled = await Promise.allSettled(
       X_ACCOUNTS.map(async (acc) => {
-        const tweets = await this.twitterService.getUserTweets(acc.username);
+        const tweets = await this.twitterAdapter.fetchUserPosts(acc.username);
         return tweets.map(t => ({ tweet: t, account: acc }));
       }),
     );
@@ -443,6 +463,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     let created = 0;
     const CONCURRENCY = 15;
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const createdForViral: Array<{ id: string; source: string; likeCount: number | null; retweetCount: number | null; quoteCount: number | null }> = [];
 
     // Preload existing cluster mains (shared with other paths via same Map structure).
     const existingMains = await this.prisma.hotspot.findMany({
@@ -544,6 +565,10 @@ export class HotspotScheduler implements OnApplicationBootstrap {
               hotspotId: hotspot.id, importance: scoring.importance,
             });
           }
+          createdForViral.push({
+            id: hotspot.id, source: hotspot.source,
+            likeCount: hotspot.likeCount, retweetCount: hotspot.retweetCount, quoteCount: hotspot.quoteCount,
+          });
           return hotspot;
         }),
       );
@@ -558,7 +583,179 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       }
     }
 
+    await this.flagViralTweets(createdForViral);
     this.logger.log(`🐦 X accounts done: ${created} new items`);
+  }
+
+  /**
+   * Baseline+multiplier viral detection (ported from X-Spider's
+   * collector/detector.py — see scheduler/virality.ts), run once over every
+   * X-account hotspot created in this poll round. Two independent signals:
+   * "top_n" (best N by engagement across this whole round, all accounts) and
+   * "relative_threshold" (this item's own account's rolling non-viral
+   * history) — either one alone marks a hotspot viral; both together tag it
+   * "both". Runs as an UPDATE pass after persistence so it doesn't touch the
+   * existing dedup/cluster/create logic above at all.
+   */
+  private async flagViralTweets(
+    candidates: Array<{ id: string; source: string; likeCount: number | null; retweetCount: number | null; quoteCount: number | null }>,
+  ): Promise<void> {
+    if (candidates.length === 0) return;
+
+    const scored = candidates.map(c => ({
+      id: c.id,
+      source: c.source,
+      score: computeEngagementScore(c.likeCount ?? 0, c.retweetCount ?? 0, c.quoteCount ?? 0, ENGAGEMENT_WEIGHTS),
+    }));
+
+    await Promise.all(
+      scored.map(c => this.prisma.hotspot.update({ where: { id: c.id }, data: { engagementScore: c.score } })),
+    );
+
+    const topNIds = new Set(
+      [...scored].sort((a, b) => b.score - a.score).slice(0, VIRAL_TOP_N).map(c => c.id),
+    );
+
+    let viralCount = 0;
+    for (const c of scored) {
+      // Exclude this round's OTHER candidates for the same account from its own
+      // baseline — a batch of several hot tweets from one account shouldn't
+      // inflate its own comparison baseline (mirrors X-Spider's exact fix for
+      // this exact self-contamination bug).
+      const siblingIds = scored.filter(s => s.source === c.source).map(s => s.id);
+      const baselineRows = await this.prisma.hotspot.findMany({
+        where: { source: c.source, isViral: false, id: { notIn: siblingIds }, engagementScore: { not: null } },
+        orderBy: { publishedAt: 'desc' },
+        take: VIRAL_BASELINE_WINDOW,
+        select: { engagementScore: true },
+      });
+      const baselineScores = baselineRows.map(r => r.engagementScore!);
+
+      const { isViral, reason } = classifyViral(
+        c.score, baselineScores, VIRAL_MULTIPLIER, VIRAL_MIN_BASELINE_SAMPLES, topNIds.has(c.id),
+      );
+      if (isViral) {
+        await this.prisma.hotspot.update({ where: { id: c.id }, data: { isViral: true, viralReason: reason } });
+        viralCount++;
+      }
+    }
+    if (viralCount > 0) this.logger.log(`🔥 ${viralCount} tweet(s) flagged viral this round`);
+  }
+
+  /**
+   * Poll platform-wide trending/hot-list feeds — no keyword needed, currently
+   * Weibo hot search + Douyin billboard (each individually toggleable/disabled
+   * via TikHubConfigService, in which case its adapter just returns []).
+   * Items are topics ranked by the platform itself, not individual posts, so
+   * they skip AiService/ScoringService entirely (see utils/trending-score.ts)
+   * but still flow through the same cluster/dedupe pipeline as every other
+   * source — a real event trending on Weibo and reported by a T1 X account
+   * still collapses into one cluster main.
+   */
+  private async processTikHubTrending(): Promise<void> {
+    this.logger.log('📈 Fetching TikHub platform trending feeds...');
+
+    const trendingAdapters = [
+      this.weiboAdapter,
+      this.douyinAdapter,
+      this.xiaohongshuAdapter,
+      this.zhihuAdapter,
+      this.kuaishouAdapter,
+    ];
+    const trendingResults = await Promise.allSettled(trendingAdapters.map(a => a.fetchTrending()));
+
+    // Rank = position within its own platform's list (0 = top), preserved via array order.
+    const ranked: Array<{ item: SearchResult; rank: number }> = [];
+    for (const r of trendingResults) {
+      if (r.status === 'fulfilled') r.value.forEach((item, rank) => ranked.push({ item, rank }));
+    }
+
+    if (ranked.length === 0) {
+      this.logger.log('📈 No trending items fetched (platforms disabled, circuit open, or both failed)');
+      return;
+    }
+
+    const existingPairs = new Set(
+      (await this.prisma.hotspot.findMany({
+        where: { url: { in: ranked.map(r => r.item.url) } },
+        select: { url: true, source: true },
+      })).map(h => `${h.url}|${h.source}`),
+    );
+    const newItems = ranked.filter(r => !existingPairs.has(`${r.item.url}|${r.item.source}`));
+    this.logger.log(`📈 ${newItems.length} new trending items to score (${ranked.length - newItems.length} exist)`);
+    if (newItems.length === 0) return;
+
+    // Deterministic rank score first — items below the curation floor never enter cluster planning.
+    const scored = newItems
+      .map(r => ({ ...r, score: scoreTrendingRank(r.rank) }))
+      .filter((r): r is typeof r & { score: NonNullable<ReturnType<typeof scoreTrendingRank>> } => r.score !== null);
+    if (scored.length === 0) return;
+
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const existingMains = await this.prisma.hotspot.findMany({
+      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
+      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
+    });
+    const claimedClusters = new Map<string, ClusterClaim>();
+    for (const m of existingMains) {
+      if (!m.clusterKey) continue;
+      claimedClusters.set(m.clusterKey, {
+        hotspotId: m.id,
+        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
+        tokens: tokenizeTitle(m.title),
+      });
+    }
+
+    const tier: SourceTier = 'T2';
+    const clusterTokens = scored.map(r => tokenizeTitle(r.item.title));
+    const keys = scored.map((r, j) =>
+      resolveClusterKey(clusterTokens[j], computeClusterKey(r.item.title), claimedClusters));
+
+    const { mainIdx, demotions } = planClusterMains(
+      scored.length,
+      (idx) => ({ clusterKey: keys[idx], authority: getAuthorityScore(scored[idx].item.source, tier), passes: true }),
+      claimedClusters,
+    );
+
+    const results = await Promise.allSettled(
+      scored.map(async (r, idx) => {
+        const { item, score } = r;
+        const isClusterMain = mainIdx.get(keys[idx]) === idx;
+        const authority = getAuthorityScore(item.source, tier);
+
+        const hotspot = await this.prisma.hotspot.create({
+          data: {
+            title: item.title, content: item.content, url: item.url,
+            source: item.source, sourceId: item.sourceId || null,
+            sourceTier: tier,
+            category: 'trending', region: 'domestic',
+            qualityScore: score.qualityScore, isCurated: score.isCurated,
+            clusterKey: keys[idx], isClusterMain,
+            importance: score.importance, summary: null,
+            isReal: true, relevance: score.qualityScore,
+            publishedAt: item.publishedAt || null,
+            viewCount: item.viewCount || null, commentCount: item.commentCount || null,
+            media: item.media ? JSON.stringify(item.media) : null,
+            keywordId: null,
+          },
+        });
+
+        if (isClusterMain) {
+          claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority, tokens: clusterTokens[idx] });
+        }
+        return hotspot;
+      }),
+    );
+    const created = results.filter(r => r.status === 'fulfilled').length;
+
+    if (demotions.size > 0) {
+      await this.prisma.hotspot.updateMany({
+        where: { id: { in: [...demotions] } },
+        data: { isClusterMain: false },
+      });
+    }
+
+    this.logger.log(`📈 Trending done: ${created} new items`);
   }
 
   /** Process a single user-defined keyword across all search sources */
@@ -571,7 +768,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       const expandedKeywords = await this.aiService.expandKeyword(keyword.text);
 
       const [twitterR, bingR, hnR, biliR] = await Promise.allSettled([
-        this.twitterService.searchTwitter(keyword.text),
+        this.twitterAdapter.searchByKeyword(keyword.text),
         this.searchService.searchBing(keyword.text),
         this.searchService.searchHackerNews(keyword.text),
         this.chinaSearchService.searchBilibili(keyword.text),
@@ -832,7 +1029,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       bing:       q => this.searchService.searchBing(q),
       hackernews: q => this.searchService.searchHackerNews(q),
       bilibili:   q => this.chinaSearchService.searchBilibili(q),
-      twitter:    q => this.twitterService.searchTwitter(q),
+      twitter:    q => this.twitterAdapter.searchByKeyword(q),
     };
 
     const calls = group.sources.flatMap(src =>

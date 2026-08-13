@@ -48,6 +48,12 @@ export interface Hotspot {
   tags?: string; // JSON array string
   clusterKey?: string;
   isClusterMain?: boolean;
+  // Viral detection (X_ACCOUNTS-sourced Twitter items only — ported from X-Spider)
+  isViral?: boolean;
+  viralReason?: 'relative_threshold' | 'top_n' | 'both' | null;
+  // AI rewrite
+  rewrittenContent?: string | null;
+  rewriteStatus?: 'done' | 'failed' | null;
   // Engagement
   viewCount?: number;
   likeCount?: number;

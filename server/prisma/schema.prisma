@@ -83,6 +83,17 @@ model Hotspot {
   favoritesCount Int?      // Bilibili favorites count
   media          String?   // JSON array of {type:'photo'|'video', url, previewUrl?}
 
+  // Ported from X-Spider's baseline+multiplier viral detector — an independent
+  // signal on top of isCurated/qualityScore, computed only for X_ACCOUNTS-sourced
+  // Twitter items (see scheduler/virality.ts).
+  engagementScore Float?    // likes*1 + retweets*2 + quotes*2 at creation time — the detector's baseline is a rolling window of this
+  isViral         Boolean   @default(false)
+  viralReason     String?   // "relative_threshold" | "top_n" | "both"
+
+  // AI rewrite, ported from X-Spider's collector/rewriter — reuses ai.service.ts's client.
+  rewrittenContent String?
+  rewriteStatus    String?  // "pending" | "done" | "failed"
+
   @@unique([url, source])
 }
 

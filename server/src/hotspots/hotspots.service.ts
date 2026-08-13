@@ -1,9 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TwitterService } from '../services/twitter.service';
+import { TwitterTikHubAdapter } from '../tikhub/adapters/twitter.tikhub.adapter';
 import { SearchService } from '../services/search.service';
 import { AiService } from '../services/ai.service';
 import { sortHotspots } from '../utils/sortHotspots';
+import { aggregateHeatmapRows, type HeatmapCell, type HeatmapRow } from './heatmap';
+import { RewriteService } from './rewrite.service';
+import type { TweetContext } from './rewrite-prompt';
 
 /**
  * Parse the JSON-stringified `media` column back into an object array so the
@@ -71,9 +74,10 @@ export interface HotspotFilterQuery {
 export class HotspotsService {
   constructor(
     private prisma: PrismaService,
-    private twitterService: TwitterService,
+    private twitterAdapter: TwitterTikHubAdapter,
     private searchService: SearchService,
     private aiService: AiService,
+    private rewriteService: RewriteService,
   ) {}
 
   async findAll(query: HotspotFilterQuery) {
@@ -211,10 +215,64 @@ export class HotspotsService {
     };
   }
 
+  /**
+   * Platform x hour-of-day activity, for the Insights heatmap. Prisma's
+   * `groupBy` can't extract a date part (hour) from a column, so this is raw
+   * SQL — `publishedAt`/`createdAt` are stored as Unix milliseconds (confirmed
+   * against dev.db, not ISO strings), and hours are shifted to Asia/Shanghai
+   * since the primary sources (Weibo/Douyin) and the scheduler's own cron
+   * cadence are already China-time-oriented.
+   *
+   * Falls back to `createdAt` (our own ingestion time) when `publishedAt` is
+   * null — Weibo/Douyin trending *topics* carry no publish time of their own
+   * (see weibo-mapper.ts), so without this fallback they'd be silently
+   * excluded from the heatmap entirely via `NULL >= x` never matching. "When
+   * did we see this trending" is a reasonable stand-in for "when was this
+   * hot" on a platform that doesn't expose the latter.
+   */
+  async getHeatmap(range: '7d' | '30d' = '7d'): Promise<HeatmapCell[]> {
+    const days = range === '30d' ? 30 : 7;
+    const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
+
+    const rows = await this.prisma.$queryRaw<HeatmapRow[]>`
+      SELECT source, strftime('%H', COALESCE(publishedAt, createdAt) / 1000, 'unixepoch', '+8 hours') as hour, COUNT(*) as count
+      FROM Hotspot
+      WHERE COALESCE(publishedAt, createdAt) >= ${sinceMs}
+      GROUP BY source, hour
+    `;
+
+    return aggregateHeatmapRows(rows);
+  }
+
   async findOne(id: string) {
     const hotspot = await this.prisma.hotspot.findUnique({ where: { id }, include: { keyword: true } });
     if (!hotspot) throw new NotFoundException('Hotspot not found');
     return parseMedia(hotspot);
+  }
+
+  /** AI rewrite, ported from X-Spider's collector/rewriter — see rewrite.service.ts. */
+  async rewrite(id: string) {
+    const hotspot = await this.prisma.hotspot.findUnique({ where: { id } });
+    if (!hotspot) throw new NotFoundException('Hotspot not found');
+
+    const context: TweetContext | undefined = hotspot.authorUsername
+      ? {
+          accountHandle: hotspot.authorUsername,
+          accountDisplayName: hotspot.authorName,
+          likeCount: hotspot.likeCount ?? 0,
+          retweetCount: hotspot.retweetCount ?? 0,
+          replyCount: hotspot.replyCount ?? 0,
+          viewCount: hotspot.viewCount ?? 0,
+          viralReason: hotspot.viralReason,
+        }
+      : undefined;
+
+    const result = await this.rewriteService.rewrite(hotspot.content, context);
+
+    return this.prisma.hotspot.update({
+      where: { id },
+      data: { rewrittenContent: result.content, rewriteStatus: result.status },
+    });
   }
 
   async search(body: { query: string; sources?: string[] }) {
@@ -225,7 +283,7 @@ export class HotspotsService {
 
     if (sources.includes('twitter')) {
       try {
-        const tweets = await this.twitterService.searchTwitter(query);
+        const tweets = await this.twitterAdapter.searchByKeyword(query);
         results.push(...tweets);
       } catch (error) {
         console.error('Twitter search failed:', error);

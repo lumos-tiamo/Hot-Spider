@@ -10,10 +10,15 @@ export class HotspotsController {
     return this.hotspotsService.findAll(query);
   }
 
-  // /stats 必须在 /:id 之前声明
+  // /stats and /heatmap must be declared before /:id
   @Get('stats')
   getStats() {
     return this.hotspotsService.getStats();
+  }
+
+  @Get('heatmap')
+  getHeatmap(@Query('range') range?: '7d' | '30d') {
+    return this.hotspotsService.getHeatmap(range);
   }
 
   @Get(':id')
@@ -24,6 +29,11 @@ export class HotspotsController {
   @Post('search')
   search(@Body() body: { query: string; sources?: string[] }) {
     return this.hotspotsService.search(body);
+  }
+
+  @Post(':id/rewrite')
+  rewrite(@Param('id') id: string) {
+    return this.hotspotsService.rewrite(id);
   }
 
   @Delete(':id')

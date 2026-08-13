@@ -6,14 +6,21 @@ import 'reflect-metadata';
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { TwitterService } from './services/twitter.service';
+import { TikHubClient } from './tikhub/tikhub-client.service';
+import { TwitterTikHubAdapter } from './tikhub/adapters/twitter.tikhub.adapter';
 import { SearchService } from './services/search.service';
 import { ChinaSearchService } from './services/china-search.service';
 
-const _twitter = new TwitterService();
+// Standalone CLI script — no NestJS DI container, no DB. Reads the key straight
+// from env rather than pulling in TikHubConfigService's Prisma dependency.
+const _tikhubConfig = {
+  getApiKey: async () => process.env.TIKHUB_API_KEY ?? null,
+  isPlatformEnabled: async () => true,
+} as unknown as import('./tikhub/tikhub-config.service').TikHubConfigService;
+const _twitter = new TwitterTikHubAdapter(new TikHubClient(_tikhubConfig));
 const _search = new SearchService();
 const _china = new ChinaSearchService();
-const searchTwitter = _twitter.searchTwitter.bind(_twitter);
+const searchTwitter = _twitter.searchByKeyword.bind(_twitter);
 const searchBing = _search.searchBing.bind(_search);
 const searchHackerNews = _search.searchHackerNews.bind(_search);
 const searchSogou = _china.searchSogou.bind(_china);

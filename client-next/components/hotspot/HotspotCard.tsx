@@ -6,13 +6,20 @@ import {
   AlertTriangle, Flame, Zap, TrendingUp,
   Eye, Activity, Clock, Target, MessageCircle, Repeat2, Quote, User,
   ShieldAlert, ChevronDown, ChevronUp, ThermometerSun, FileText,
-  Sparkles,
+  Sparkles, Wand2, Loader2,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getSourceIcon, getSourceLabel } from '../../lib/sourceMeta';
 import { relativeTime, formatDateTime } from '../../utils/relativeTime';
 import { HotspotMedia } from './HotspotMedia';
+import { hotspotsApi } from '../../services/api';
 import type { Hotspot } from '../../types';
+
+const VIRAL_REASON_LABEL: Record<string, string> = {
+  relative_threshold: '互动量远超该账号近期平均水平',
+  top_n: '本轮抓取中互动量排名靠前',
+  both: '互动量远超平均水平且排名靠前',
+};
 
 /** Compute aggregate heat score (normalised 0-100) */
 function calcHeatScore(h: Hotspot): number {
@@ -68,6 +75,26 @@ export function HotspotCard({
   // Local state fallback when parent doesn't manage expansion
   const [localReasonOpen, setLocalReasonOpen] = useState(false);
   const [localContentOpen, setLocalContentOpen] = useState(false);
+  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [isRewriting, setIsRewriting] = useState(false);
+  const [rewritten, setRewritten] = useState<{ content: string | null; status: string | null }>({
+    content: hotspot.rewrittenContent ?? null,
+    status: hotspot.rewriteStatus ?? null,
+  });
+
+  async function handleRewrite() {
+    setRewriteOpen(true);
+    if (rewritten.content || isRewriting) return;
+    setIsRewriting(true);
+    try {
+      const updated = await hotspotsApi.rewrite(hotspot.id);
+      setRewritten({ content: updated.rewrittenContent ?? null, status: updated.rewriteStatus ?? null });
+    } catch {
+      setRewritten({ content: null, status: 'failed' });
+    } finally {
+      setIsRewriting(false);
+    }
+  }
 
   const reasonOpen = expandedReasons ? expandedReasons.has(hotspot.id) : localReasonOpen;
   const contentOpen = expandedContents ? expandedContents.has(hotspot.id) : localContentOpen;
@@ -122,6 +149,15 @@ export function HotspotCard({
             {hotspot.keyword && (
               <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--accent-blue)]/10 text-[var(--accent-blue)] border border-[var(--accent-blue)]/20 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20">
                 {hotspot.keyword.text}
+              </span>
+            )}
+            {hotspot.isViral && (
+              <span
+                className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/25 font-semibold"
+                title={hotspot.viralReason ? VIRAL_REASON_LABEL[hotspot.viralReason] : '爆帖'}
+              >
+                <Flame className="w-3 h-3" />
+                爆帖
               </span>
             )}
             {!hotspot.isReal && (
@@ -320,6 +356,40 @@ export function HotspotCard({
               </AnimatePresence>
             </div>
           )}
+
+          {/* AI rewrite — fetched on demand, cached in local state after the first call */}
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={handleRewrite}
+              disabled={isRewriting}
+              className="flex items-center gap-1 text-[11px] text-[var(--accent-blue)]/70 dark:text-blue-400/70 hover:text-[var(--accent-blue)] dark:hover:text-blue-400 transition-colors disabled:opacity-60"
+            >
+              {isRewriting ? <Loader2 className="w-3 h-3 animate-spin" /> : rewriteOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              <Wand2 className="w-3 h-3" />
+              {rewritten.content ? 'AI 改写' : isRewriting ? '改写中...' : 'AI 改写'}
+            </button>
+            <AnimatePresence>
+              {rewriteOpen && (
+                <m.div
+                  key="rewrite"
+                  initial={{ opacity: 0, scaleY: 0.95 }}
+                  animate={{ opacity: 1, scaleY: 1 }}
+                  exit={{ opacity: 0, scaleY: 0.95 }}
+                  style={{ transformOrigin: 'top' }}
+                  className="overflow-hidden"
+                >
+                  {rewritten.status === 'failed' ? (
+                    <p className="text-xs text-red-400 mt-1 pl-4">改写失败，请重试</p>
+                  ) : rewritten.content ? (
+                    <p className="text-xs text-[var(--text-secondary)] mt-1 pl-4 border-l-2 border-[var(--accent-blue)]/30 dark:border-blue-400/30 whitespace-pre-wrap break-words">
+                      {rewritten.content}
+                    </p>
+                  ) : null}
+                </m.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
       </div>

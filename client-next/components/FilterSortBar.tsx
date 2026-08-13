@@ -34,6 +34,11 @@ const SOURCE_OPTIONS = [
   { value: 'bing', label: 'Bing' },
   { value: 'hackernews', label: 'HackerNews' },
   { value: 'bilibili', label: 'Bilibili' },
+  { value: 'weibo', label: '微博热搜' },
+  { value: 'douyin', label: '抖音热榜' },
+  { value: 'xiaohongshu', label: '小红书热榜' },
+  { value: 'zhihu', label: '知乎热榜' },
+  { value: 'kuaishou', label: '快手热榜' },
   // Official AI labs (T1)
   { value: 'rss_openai', label: 'OpenAI Blog' },
   { value: 'rss_anthropic', label: 'Anthropic' },

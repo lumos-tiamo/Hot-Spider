@@ -3,6 +3,7 @@ import {
   Param, Body, Res, HttpCode,
 } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { frameSseEvent } from './sse-framing';
 
 @Controller('api/chat')
 export class ChatController {
@@ -44,7 +45,7 @@ export class ChatController {
 
     try {
       for await (const chunk of this.chatService.streamChat(sessionId, body.message)) {
-        res.write(`data: ${chunk}\n`);
+        res.write(frameSseEvent(chunk));
       }
     } finally {
       res.end();

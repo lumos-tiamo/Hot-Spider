@@ -10,6 +10,9 @@ import {
   Plug,
   History,
   Info,
+  Settings,
+  Sparkles,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -35,12 +38,15 @@ const NAV_GROUPS: NavGroup[] = [
       { path: "/hotspot", label: "热点雷达", icon: <Radio className="w-4 h-4" />, accent: "text-blue-400" },
       { path: "/digest", label: "AI 日报", icon: <CalendarDays className="w-4 h-4" />, accent: "text-emerald-400" },
       { path: "/keywords", label: "我的关注", icon: <Bookmark className="w-4 h-4" />, accent: "text-purple-400" },
+      { path: "/insights", label: "洞察", icon: <Sparkles className="w-4 h-4" />, accent: "text-teal-400" },
     ],
   },
   {
     label: "工具",
     items: [
+      { path: "/chat", label: "AI 问答", icon: <MessageSquare className="w-4 h-4" />, accent: "text-indigo-400" },
       { path: "/agent", label: "Agent 接入", icon: <Plug className="w-4 h-4" />, accent: "text-cyan-400" },
+      { path: "/settings", label: "设置", icon: <Settings className="w-4 h-4" />, accent: "text-orange-400" },
       { path: "/changelog", label: "更新日志", icon: <History className="w-4 h-4" />, accent: "text-pink-400" },
       { path: "/about", label: "关于", icon: <Info className="w-4 h-4" />, accent: "text-slate-400" },
     ],

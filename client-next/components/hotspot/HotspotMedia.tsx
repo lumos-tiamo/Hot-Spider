@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { Play, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { streamUrlFor } from '../../lib/media';
 import type { MediaItem } from '../../types';
 
 interface Props {
@@ -78,7 +79,7 @@ function MediaTile({
   onOpenImage: () => void;
 }) {
   const isVideo = item.type === 'video' || item.type === 'gif';
-  const src = isVideo ? (item.previewUrl ?? item.url) : item.url;
+  const src = streamUrlFor(isVideo ? (item.previewUrl ?? item.url) : item.url);
 
   return (
     <button
@@ -136,8 +137,8 @@ function VideoModal({ item, onClose }: { item: MediaItem; onClose: () => void })
         <X className="w-5 h-5" />
       </button>
       <video
-        src={item.url}
-        poster={item.previewUrl}
+        src={streamUrlFor(item.url)}
+        poster={item.previewUrl ? streamUrlFor(item.previewUrl) : undefined}
         controls
         autoPlay
         muted
@@ -164,7 +165,7 @@ function ImageLightbox({ item, onClose }: { item: MediaItem; onClose: () => void
         <X className="w-5 h-5" />
       </button>
       <Image
-        src={item.url}
+        src={streamUrlFor(item.url)}
         alt=""
         width={0}
         height={0}

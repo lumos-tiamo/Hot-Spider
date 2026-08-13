@@ -38,6 +38,10 @@ export interface Hotspot {
   publishedAt: string | null;
   createdAt: string;
   keyword: { id: string; text: string; category: string | null } | null;
+  isViral?: boolean;
+  viralReason?: string | null;
+  rewrittenContent?: string | null;
+  rewriteStatus?: string | null;
 }
 
 export interface Notification {
@@ -103,6 +107,12 @@ export const keywordsApi = {
     request<Keyword>(`/keywords/${id}/toggle`, { method: 'PATCH' })
 };
 
+export interface HeatmapCell {
+  platform: string;
+  hour: number;
+  count: number;
+}
+
 // Hotspots API
 export const hotspotsApi = {
   getAll: (params?: { 
@@ -130,7 +140,10 @@ export const hotspotsApi = {
   },
   
   getStats: () => request<Stats>('/hotspots/stats'),
-  
+
+  getHeatmap: (range: '7d' | '30d' = '7d') =>
+    request<HeatmapCell[]>(`/hotspots/heatmap?range=${range}`),
+
   getById: (id: string) => request<Hotspot>(`/hotspots/${id}`),
   
   search: (query: string, sources?: string[]) => 
@@ -139,8 +152,10 @@ export const hotspotsApi = {
       body: JSON.stringify({ query, sources })
     }),
   
-  delete: (id: string) => 
-    request<void>(`/hotspots/${id}`, { method: 'DELETE' })
+  delete: (id: string) =>
+    request<void>(`/hotspots/${id}`, { method: 'DELETE' }),
+
+  rewrite: (id: string) => request<Hotspot>(`/hotspots/${id}/rewrite`, { method: 'POST' }),
 };
 
 // Notifications API
@@ -171,14 +186,21 @@ const notificationsApi = {
 };
 
 // Settings API
-const settingsApi = {
-  getAll: () => request<Record<string, string>>('/settings'),
-  
-  update: (settings: Record<string, string>) => 
-    request<void>('/settings', {
+export interface SettingOut {
+  key: string;
+  isSecret: boolean;
+  isSet: boolean;
+  maskedValue: string | null;
+}
+
+export const settingsApi = {
+  getAll: () => request<SettingOut[]>('/settings'),
+
+  updateOne: (key: string, value: string) =>
+    request<SettingOut>(`/settings/${key}`, {
       method: 'PUT',
-      body: JSON.stringify(settings)
-    })
+      body: JSON.stringify({ value }),
+    }),
 };
 
 // Manual trigger
@@ -239,9 +261,23 @@ export const digestApi = {
     }),
 };
 
+export interface ChatSession {
+  id: string;
+  title: string | null;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
 // Chat sessions
-const chatApi = {
-  createSession: (title?: string) =>
+export const chatApi = {
+  createSession: (title?: string): Promise<ChatSession> =>
     fetch('/api/chat/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -250,7 +286,7 @@ const chatApi = {
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
       return r.json();
     }),
-  getSessions: () => fetch('/api/chat/sessions').then(r => {
+  getSessions: (): Promise<ChatSession[]> => fetch('/api/chat/sessions').then(r => {
     if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
     return r.json();
   }),
@@ -259,7 +295,7 @@ const chatApi = {
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
       return r.json();
     }),
-  getMessages: (sessionId: string) =>
+  getMessages: (sessionId: string): Promise<ChatMessage[]> =>
     fetch(`/api/chat/sessions/${sessionId}/messages`).then(r => {
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
       return r.json();

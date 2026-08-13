@@ -1,4 +1,4 @@
-import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare } from 'lucide-react';
+import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard } from 'lucide-react';
 
 /**
  * Source → icon / display-label helpers shared by the hotspot radar, curated
@@ -10,6 +10,10 @@ export function getSourceIcon(source: string, className = 'w-4 h-4') {
   if (source === 'twitter' || source.startsWith('twitter_')) return <Twitter className={className} />;
   if (source === 'bilibili') return <Eye className={className} />;
   if (source === 'weibo') return <Activity className={className} />;
+  if (source === 'douyin') return <Flame className={className} />;
+  if (source === 'xiaohongshu') return <BookHeart className={className} />;
+  if (source === 'zhihu') return <GraduationCap className={className} />;
+  if (source === 'kuaishou') return <Clapperboard className={className} />;
   if (source === 'sogou') return <Search className={className} />;
   if (source === 'hackernews') return <Zap className={className} />;
   if (source.startsWith('reddit_')) return <MessageSquare className={className} />;
@@ -23,6 +27,10 @@ const SOURCE_LABELS: Record<string, string> = {
   sogou: '搜狗',
   bilibili: 'Bilibili',
   weibo: '微博热搜',
+  douyin: '抖音热榜',
+  xiaohongshu: '小红书热榜',
+  zhihu: '知乎热榜',
+  kuaishou: '快手热榜',
   hackernews: 'HackerNews',
   duckduckgo: 'DuckDuckGo',
 };
