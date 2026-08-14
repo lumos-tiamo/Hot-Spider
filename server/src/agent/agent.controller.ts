@@ -90,7 +90,7 @@ export class AgentController {
 
   // ===== Skill Descriptor =====
 
-  @Get('aihot-skill')
+  @Get('hotspider-skill')
   getSkill() {
     return {
       name: 'Hot Spider',

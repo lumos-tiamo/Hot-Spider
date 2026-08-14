@@ -32,7 +32,7 @@ const API_DOCS = [
   { method: 'GET', path: '/api/agent/digest',  desc: '获取指定日期的 AI 日报',  params: 'date (YYYY-MM-DD)' },
   { method: 'GET', path: '/api/agent/search',  desc: '按关键词和/或来源平台搜索资讯', params: 'q, source, limit' },
   { method: 'GET', path: '/api/agent/stats',   desc: '系统统计数据',             params: '—' },
-  { method: 'GET', path: '/aihot-skill',       desc: 'Skill 描述 JSON',          params: '—' },
+  { method: 'GET', path: '/hotspider-skill',   desc: 'Skill 描述 JSON',          params: '—' },
 ];
 
 const SKILL_CAPABILITIES = [
@@ -205,10 +205,10 @@ export function AgentView() {
                 <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
                   在 AI 助手中粘贴这一行
                 </span>
-                <CopyButton text={`帮我安装这个 skill：${baseUrl}/aihot-skill`} />
+                <CopyButton text={`帮我安装这个 skill：${baseUrl}/hotspider-skill`} />
               </div>
               <code className="block text-sm text-[var(--accent-blue)] dark:text-blue-400 break-all">
-                帮我安装这个 skill：{baseUrl}/aihot-skill
+                帮我安装这个 skill：{baseUrl}/hotspider-skill
               </code>
             </div>
           </div>

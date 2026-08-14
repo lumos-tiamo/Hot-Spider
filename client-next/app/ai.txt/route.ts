@@ -46,7 +46,7 @@ Last-Updated: 2026-07-27
 API-Endpoint: ${siteUrl}/api/agent
 API-Docs: ${siteUrl}/agent
 RSS-Feed: ${siteUrl}/api/agent/rss/curated.xml
-Skill-Package: ${siteUrl}/aihot-skill
+Skill-Package: ${siteUrl}/hotspider-skill
 
 # Data Freshness
 Update-Frequency: every 10 minutes (hotspot), daily at 08:00 Beijing (digest)

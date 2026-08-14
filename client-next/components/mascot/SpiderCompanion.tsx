@@ -1,32 +1,56 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { m, AnimatePresence } from 'framer-motion';
 import { Palette, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 /**
- * Original interactive mascot — NOT petdex.dev's fan-art pet skins (many of
- * those are unlicensed fan art of copyrighted characters, per that site's own
- * takedown page). Reuses our own spider brand mark instead: same idea
- * (a customizable companion), zero copyright exposure, zero new art assets
- * needed since skins are just CSS gradient recolors of the existing SVG.
+ * Original interactive mascot — NOT petdex.dev's fan-art pet skins. Reviewed
+ * the user's downloaded petdex pack directly: most entries are explicit fan
+ * adaptations of currently-active copyrighted franchises (Homelander/The Boys,
+ * Sukuna + Gojo/JJK, Anya/SPY x FAMILY, Nezuko/Demon Slayer, Albedo/Genshin,
+ * JokeBear — self-labeled "unofficial fan adaptation" of a named IP owner,
+ * a Cai-Xukun-meme derivative, 圆头耄耋 sticker-pack IP) or explicitly
+ * license-gated ("free for personal use only, commercial use prohibited") —
+ * not safe to ship in this project regardless of personal risk tolerance.
+ * "noir-webling" is the one genuinely original character in the pack (a
+ * pixel-art spider detective, no identifiable real-world IP) and happens to
+ * fit our own spider brand perfectly — used here as a static cropped frame
+ * (public/mascot/noir-webling.png), alongside the existing gradient color
+ * skins from the pack's first cut of this feature.
  */
-interface Skin {
+interface GradientSkin {
   id: string;
+  kind: 'gradient';
   label: string;
   from: string;
   to: string;
 }
 
-const PRESET_SKINS: Skin[] = [
-  { id: 'classic', label: '经典', from: '#3b82f6', to: '#f59e0b' },
-  { id: 'nebula', label: '星云', from: '#6366f1', to: '#a855f7' },
-  { id: 'forest', label: '森林', from: '#10b981', to: '#14b8a6' },
-  { id: 'sunset', label: '落日', from: '#f97316', to: '#ec4899' },
-  { id: 'ocean', label: '深海', from: '#06b6d4', to: '#3b82f6' },
-  { id: 'ember', label: '暗焰', from: '#ef4444', to: '#7c3aed' },
+interface CharacterSkin {
+  id: string;
+  kind: 'character';
+  label: string;
+  image: string;
+}
+
+type Skin = GradientSkin | CharacterSkin;
+
+const GRADIENT_SKINS: GradientSkin[] = [
+  { id: 'classic', kind: 'gradient', label: '经典', from: '#3b82f6', to: '#f59e0b' },
+  { id: 'nebula', kind: 'gradient', label: '星云', from: '#6366f1', to: '#a855f7' },
+  { id: 'forest', kind: 'gradient', label: '森林', from: '#10b981', to: '#14b8a6' },
+  { id: 'sunset', kind: 'gradient', label: '落日', from: '#f97316', to: '#ec4899' },
+  { id: 'ocean', kind: 'gradient', label: '深海', from: '#06b6d4', to: '#3b82f6' },
+  { id: 'ember', kind: 'gradient', label: '暗焰', from: '#ef4444', to: '#7c3aed' },
 ];
 
+const CHARACTER_SKINS: CharacterSkin[] = [
+  { id: 'noir-webling', kind: 'character', label: 'Noir Webling', image: '/mascot/noir-webling.png' },
+];
+
+const DEFAULT_SKIN: Skin = GRADIENT_SKINS[0];
 const STORAGE_KEY = 'hotspider-companion-skin';
 
 const TIPS = [
@@ -39,23 +63,31 @@ const TIPS = [
 ];
 
 function readStoredSkin(): Skin {
-  if (typeof window === 'undefined') return PRESET_SKINS[0];
+  if (typeof window === 'undefined') return DEFAULT_SKIN;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return PRESET_SKINS[0];
+    if (!raw) return DEFAULT_SKIN;
     const parsed = JSON.parse(raw) as Skin;
-    if (parsed?.from && parsed?.to) return parsed;
+    if (parsed?.kind === 'character' && parsed.image) return parsed;
+    if (parsed?.kind === 'gradient' && parsed.from && parsed.to) return parsed;
   } catch {
     // ignore malformed storage
   }
-  return PRESET_SKINS[0];
+  return DEFAULT_SKIN;
 }
 
-function SpiderGlyph({ from, to }: { from: string; to: string }) {
+function SpiderGlyph({ skin }: { skin: Skin }) {
+  if (skin.kind === 'character') {
+    return (
+      <span className="relative flex items-center justify-center w-12 h-12">
+        <Image src={skin.image} alt="" width={48} height={48} className="object-contain drop-shadow-lg" unoptimized />
+      </span>
+    );
+  }
   return (
     <span
       className="relative flex items-center justify-center w-12 h-12 rounded-full shadow-lg"
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})`, boxShadow: `0 4px 16px ${from}55` }}
+      style={{ background: `linear-gradient(135deg, ${skin.from}, ${skin.to})`, boxShadow: `0 4px 16px ${skin.from}55` }}
     >
       <svg viewBox="0 0 32 32" className="w-8 h-8">
         <g stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.9">
@@ -77,7 +109,7 @@ function SpiderGlyph({ from, to }: { from: string; to: string }) {
 
 export function SpiderCompanion() {
   const [mounted, setMounted] = useState(false);
-  const [skin, setSkin] = useState<Skin>(PRESET_SKINS[0]);
+  const [skin, setSkin] = useState<Skin>(DEFAULT_SKIN);
   const [open, setOpen] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
   const [customColor, setCustomColor] = useState('#3b82f6');
@@ -139,10 +171,10 @@ export function SpiderCompanion() {
 
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2">
               <Palette className="w-3 h-3" />
-              换个皮肤
+              换个配色
             </div>
             <div className="grid grid-cols-3 gap-2 mb-3">
-              {PRESET_SKINS.map((s) => (
+              {GRADIENT_SKINS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -162,7 +194,7 @@ export function SpiderCompanion() {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 mb-3">
               <span className="text-[11px] text-[var(--text-muted)]">自定义：</span>
               <input
                 type="color"
@@ -173,11 +205,32 @@ export function SpiderCompanion() {
               />
               <button
                 type="button"
-                onClick={() => applySkin({ id: 'custom', label: '自定义', from: customColor, to: skin.to })}
+                onClick={() => applySkin({ id: 'custom', kind: 'gradient', label: '自定义', from: customColor, to: skin.kind === 'gradient' ? skin.to : '#f59e0b' })}
                 className="text-[11px] text-[var(--accent-blue)] dark:text-blue-400 hover:underline"
               >
                 应用
               </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
+              角色皮肤
+            </div>
+            <div className="flex gap-2">
+              {CHARACTER_SKINS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => applySkin(s)}
+                  title={s.label}
+                  className={cn(
+                    'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
+                    skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
+                  )}
+                >
+                  <Image src={s.image} alt="" width={28} height={28} className="object-contain" unoptimized />
+                  <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
+                </button>
+              ))}
             </div>
           </m.div>
         )}
@@ -189,7 +242,7 @@ export function SpiderCompanion() {
         aria-label="Hot Spider 小伙伴"
         className="animate-[bounce_3s_ease-in-out_infinite] hover:scale-110 transition-transform"
       >
-        <SpiderGlyph from={skin.from} to={skin.to} />
+        <SpiderGlyph skin={skin} />
       </button>
     </div>
   );
