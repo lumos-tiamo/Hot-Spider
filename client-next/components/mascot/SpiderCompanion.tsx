@@ -4,22 +4,32 @@ import Image from 'next/image';
 import { m, AnimatePresence } from 'framer-motion';
 import { Palette, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { onNotification } from '../../services/socket';
 
 /**
- * Original interactive mascot — NOT petdex.dev's fan-art pet skins. Reviewed
- * the user's downloaded petdex pack directly: every entry is either an
- * explicit fan adaptation of a currently-active copyrighted franchise
- * (Homelander/The Boys, Sukuna + Gojo/JJK, Anya/SPY x FAMILY, Nezuko/Demon
- * Slayer, Albedo/Genshin, JokeBear — self-labeled "unofficial fan adaptation"
- * of a named IP owner, a Cai-Xukun-meme derivative, 圆头耄耋 sticker-pack IP)
- * or explicitly license-gated ("free for personal use only, commercial use
- * prohibited") — not safe to ship regardless of personal risk tolerance.
- * "noir-webling" was previously shipped here as a supposedly-original
- * exception; on a second look it's a pixel-art rendition of Marvel's
- * Spider-Man Noir (trenchcoat, fedora, web-pattern suit, white eye lenses,
- * chest emblem) — that was a misjudgment, not a safe pick, and it's been
- * pulled. CHARACTER_SKINS is empty until genuinely original replacements are
- * designed; only the gradient color skins ship for now.
+ * Original interactive mascot — NOT petdex.dev's fan-art pet skins wholesale.
+ * Reviewed all 16 packages in the user's downloaded pack directly; 14 are
+ * either explicit fan adaptations of currently-active copyrighted franchises
+ * (Genshin/Paimon+Albedo, JJK/Sukuna+Gojo, SPY x FAMILY/Anya, Demon Slayer/
+ * Nezuko, The Boys/Homelander, JokeBear — self-labeled "unofficial fan
+ * adaptation", 圆头耄耋 sticker IP, "Banana Cat" — a real viral meme cat),
+ * explicitly license-gated ("free for personal use only, commercial use
+ * prohibited"), or depict a real identifiable person in a mocking context
+ * (the Cai Xukun chicken-head meme) — none of those ship here regardless of
+ * accepted personal risk, since this project is built to be deployed/shared,
+ * not kept strictly private, and some of those issues (the real person, the
+ * explicit license) aren't the kind of risk that's only the user's to accept.
+ * "noir-webling" (previously shipped here) turned out to be Marvel's
+ * Spider-Man Noir on a second look and was pulled.
+ *
+ * Wangcai (a generic ragdoll cat) and DaoDun (a generic sword+shield warrior
+ * critter) are the two packages with no identifiable real-world IP — their
+ * descriptions and art don't reference any named character, franchise, or
+ * real person. Their sprite sheets (auto-sliced into idle/wave/excited frame
+ * sequences under public/mascot/<id>/) are used here as the "角色皮肤" pet
+ * skins, animated with a small state machine: idle loops continuously, a
+ * click plays the wave reaction once, and an incoming site notification
+ * (see services/socket.ts::onNotification) plays the excited reaction once.
  */
 interface GradientSkin {
   id: string;
@@ -29,14 +39,21 @@ interface GradientSkin {
   to: string;
 }
 
-interface CharacterSkin {
+type PetReaction = 'idle' | 'wave' | 'excited';
+
+interface SpritePetSkin {
   id: string;
-  kind: 'character';
+  kind: 'sprite';
   label: string;
-  image: string;
+  frames: Record<PetReaction, string[]>;
 }
 
-type Skin = GradientSkin | CharacterSkin;
+type Skin = GradientSkin | SpritePetSkin;
+type StoredSkinRef = { id: string; kind: Skin['kind'] };
+
+function frameUrls(pet: string, state: PetReaction, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => `/mascot/${pet}/${state}-${i}.webp`);
+}
 
 const GRADIENT_SKINS: GradientSkin[] = [
   { id: 'classic', kind: 'gradient', label: '经典', from: '#3b82f6', to: '#f59e0b' },
@@ -47,7 +64,28 @@ const GRADIENT_SKINS: GradientSkin[] = [
   { id: 'ember', kind: 'gradient', label: '暗焰', from: '#ef4444', to: '#7c3aed' },
 ];
 
-const CHARACTER_SKINS: CharacterSkin[] = [];
+const PET_SKINS: SpritePetSkin[] = [
+  {
+    id: 'wangcai',
+    kind: 'sprite',
+    label: 'Wangcai',
+    frames: {
+      idle: frameUrls('wangcai', 'idle', 6),
+      wave: frameUrls('wangcai', 'wave', 4),
+      excited: frameUrls('wangcai', 'excited', 8),
+    },
+  },
+  {
+    id: 'daodun',
+    kind: 'sprite',
+    label: 'DaoDun',
+    frames: {
+      idle: frameUrls('daodun', 'idle', 6),
+      wave: frameUrls('daodun', 'wave', 4),
+      excited: frameUrls('daodun', 'excited', 8),
+    },
+  },
+];
 
 const DEFAULT_SKIN: Skin = GRADIENT_SKINS[0];
 const STORAGE_KEY = 'hotspider-companion-skin';
@@ -61,30 +99,57 @@ const TIPS = [
   '点我可以换个皮肤~',
 ];
 
+function findSkin(ref: StoredSkinRef | null): Skin | null {
+  if (!ref) return null;
+  if (ref.kind === 'sprite') return PET_SKINS.find((s) => s.id === ref.id) ?? null;
+  if (ref.kind === 'gradient') return GRADIENT_SKINS.find((s) => s.id === ref.id) ?? null;
+  return null;
+}
+
 function readStoredSkin(): Skin {
   if (typeof window === 'undefined') return DEFAULT_SKIN;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SKIN;
-    const parsed = JSON.parse(raw) as Skin;
-    // A previously-stored character skin (e.g. the retired noir-webling) may no
-    // longer exist in CHARACTER_SKINS — fall back instead of rendering a 404 image.
-    if (parsed?.kind === 'character' && parsed.image && CHARACTER_SKINS.some((s) => s.id === parsed.id)) return parsed;
-    if (parsed?.kind === 'gradient' && parsed.from && parsed.to) return parsed;
+    const parsed = JSON.parse(raw);
+    // Custom gradients aren't in GRADIENT_SKINS by id — keep the full object for those.
+    if (parsed?.kind === 'gradient' && parsed.id === 'custom' && parsed.from && parsed.to) return parsed as GradientSkin;
+    // Everything else (including a stale reference to a retired skin like the
+    // old noir-webling character) resolves fresh from the source-of-truth
+    // arrays above, so it can never point at frames/images that no longer exist.
+    return findSkin(parsed) ?? DEFAULT_SKIN;
   } catch {
-    // ignore malformed storage
+    return DEFAULT_SKIN;
   }
-  return DEFAULT_SKIN;
 }
 
-function SpiderGlyph({ skin }: { skin: Skin }) {
-  if (skin.kind === 'character') {
+function PetGlyph({ skin, reaction }: { skin: Skin; reaction: PetReaction }) {
+  const [frameIdx, setFrameIdx] = useState(0);
+
+  useEffect(() => {
+    setFrameIdx(0);
+  }, [skin.id, reaction]);
+
+  useEffect(() => {
+    if (skin.kind !== 'sprite') return undefined;
+    const frameList = skin.frames[reaction];
+    const fps = reaction === 'idle' ? 4 : 8;
+    const timer = setInterval(() => {
+      setFrameIdx((i) => (i + 1) % frameList.length);
+    }, 1000 / fps);
+    return () => clearInterval(timer);
+  }, [skin, reaction]);
+
+  if (skin.kind === 'sprite') {
+    const frameList = skin.frames[reaction];
+    const src = frameList[frameIdx % frameList.length];
     return (
       <span className="relative flex items-center justify-center w-12 h-12">
-        <Image src={skin.image} alt="" width={48} height={48} className="object-contain drop-shadow-lg" unoptimized />
+        <Image src={src} alt="" width={48} height={48} className="object-contain drop-shadow-lg" unoptimized />
       </span>
     );
   }
+
   return (
     <span
       className="relative flex items-center justify-center w-12 h-12 rounded-full shadow-lg"
@@ -111,10 +176,12 @@ function SpiderGlyph({ skin }: { skin: Skin }) {
 export function SpiderCompanion() {
   const [mounted, setMounted] = useState(false);
   const [skin, setSkin] = useState<Skin>(DEFAULT_SKIN);
+  const [reaction, setReaction] = useState<PetReaction>('idle');
   const [open, setOpen] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
   const [customColor, setCustomColor] = useState('#3b82f6');
   const popoverRef = useRef<HTMLDivElement>(null);
+  const reactionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -130,12 +197,36 @@ export function SpiderCompanion() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
 
+  const playReaction = (next: PetReaction, durationMs: number) => {
+    setReaction(next);
+    if (reactionTimeoutRef.current) clearTimeout(reactionTimeoutRef.current);
+    reactionTimeoutRef.current = setTimeout(() => setReaction('idle'), durationMs);
+  };
+
+  // A notable hotspot (high/urgent importance) makes the pet excited for a
+  // few seconds — the "根据站点事件反应" ask. Gradient skins ignore this
+  // (playReaction is a no-op visually for them since they have no frames).
+  useEffect(() => {
+    return onNotification(() => {
+      if (skin.kind === 'sprite') playReaction('excited', 2500);
+    });
+  }, [skin]);
+
+  useEffect(() => {
+    return () => {
+      if (reactionTimeoutRef.current) clearTimeout(reactionTimeoutRef.current);
+    };
+  }, []);
+
   const applySkin = (next: Skin) => {
     setSkin(next);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    setReaction('idle');
+    const ref: StoredSkinRef | GradientSkin = next.kind === 'gradient' && next.id === 'custom' ? next : { id: next.id, kind: next.kind };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ref));
   };
 
   const handleBubbleClick = () => {
+    if (skin.kind === 'sprite') playReaction('wave', 900);
     if (open) {
       setOpen(false);
       return;
@@ -213,30 +304,26 @@ export function SpiderCompanion() {
               </button>
             </div>
 
-            {CHARACTER_SKINS.length > 0 && (
-              <>
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
-                  角色皮肤
-                </div>
-                <div className="flex gap-2">
-                  {CHARACTER_SKINS.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => applySkin(s)}
-                      title={s.label}
-                      className={cn(
-                        'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
-                        skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
-                      )}
-                    >
-                      <Image src={s.image} alt="" width={28} height={28} className="object-contain" unoptimized />
-                      <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
+              角色皮肤
+            </div>
+            <div className="flex gap-2">
+              {PET_SKINS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => applySkin(s)}
+                  title={s.label}
+                  className={cn(
+                    'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
+                    skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
+                  )}
+                >
+                  <Image src={s.frames.idle[0]} alt="" width={28} height={28} className="object-contain" unoptimized />
+                  <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
+                </button>
+              ))}
+            </div>
           </m.div>
         )}
       </AnimatePresence>
@@ -245,9 +332,9 @@ export function SpiderCompanion() {
         type="button"
         onClick={handleBubbleClick}
         aria-label="Hot Spider 小伙伴"
-        className="animate-[bounce_3s_ease-in-out_infinite] hover:scale-110 transition-transform"
+        className={cn(skin.kind === 'gradient' && 'animate-[bounce_3s_ease-in-out_infinite]', 'hover:scale-110 transition-transform')}
       >
-        <SpiderGlyph skin={skin} />
+        <PetGlyph skin={skin} reaction={reaction} />
       </button>
     </div>
   );
