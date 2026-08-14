@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import axios from 'axios';
+import { Logger } from '@nestjs/common';
 import { TikHubClient, TikHubCircuitOpenError, TikHubPlatformDisabledError } from '../tikhub/tikhub-client.service';
 import type { TikHubConfigService } from '../tikhub/tikhub-config.service';
 
@@ -74,6 +75,25 @@ describe('TikHubClient', () => {
 
     client.resetStats();
     expect(client.getStats()).toEqual({ calls: 0, errors: 0, byPlatform: {} });
+  });
+
+  it('logs a warning with platform, path, and the upstream error detail before rethrowing — so a silent-catch adapter still surfaces the real cause (e.g. TikHub 402 insufficient balance)', async () => {
+    const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    mockedGet.mockRejectedValueOnce({
+      response: { status: 402, data: { detail: { message: 'Insufficient balance' } } },
+    });
+
+    const client = new TikHubClient(fakeConfig());
+    await expect(
+      client.get('/api/v1/twitter/web/fetch_user_post_tweet', { screen_name: 'rektcapital' }, 'twitter', { retries: 0 }),
+    ).rejects.toBeTruthy();
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('twitter'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('fetch_user_post_tweet'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('402'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Insufficient balance'));
+
+    warnSpy.mockRestore();
   });
 
   it('opens the circuit for a platform after 3 consecutive failures and skips the network call while cooling down', async () => {

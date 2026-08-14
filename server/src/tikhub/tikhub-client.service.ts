@@ -1,7 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
 import { withRetry, type RetryOptions } from '../utils/retry';
 import { TikHubConfigService } from './tikhub-config.service';
+
+/**
+ * Every adapter's fetchUserPosts/searchByKeyword swallows its errors with a bare
+ * `catch { return [] }` (so one bad account never kills a whole poll round) —
+ * which means this is the ONLY place a real upstream failure (wrong balance,
+ * bad param, disabled endpoint) is visible at all. Without this, a TikHub 402
+ * "insufficient balance" looks identical in the logs to "this account just has
+ * no new posts" — impossible to tell apart.
+ */
+function describeError(err: unknown): string {
+  const e = err as { response?: { status?: number; data?: any }; message?: string };
+  const status = e?.response?.status;
+  const detail = e?.response?.data?.detail;
+  const message = (typeof detail === 'object' ? detail?.message : detail) ?? e?.message ?? 'unknown error';
+  return status !== undefined ? `HTTP ${status}: ${message}` : String(message);
+}
 
 const TIKHUB_BASE_URL = 'https://api.tikhub.io';
 const FAILURE_THRESHOLD = 3;
@@ -62,6 +78,7 @@ interface PlatformStats {
  */
 @Injectable()
 export class TikHubClient {
+  private readonly logger = new Logger(TikHubClient.name);
   private readonly consecutiveFailures = new Map<string, number>();
   private readonly cooldownUntil = new Map<string, number>();
   private readonly stats = new Map<string, PlatformStats>();
@@ -152,6 +169,7 @@ export class TikHubClient {
     } catch (err) {
       stats.errors++;
       this.recordFailure(platform);
+      this.logger.warn(`${platform} ${path} failed — ${describeError(err)}`);
       throw err;
     }
   }
@@ -200,6 +218,7 @@ export class TikHubClient {
     } catch (err) {
       stats.errors++;
       this.recordFailure(platform);
+      this.logger.warn(`${platform} ${path} failed — ${describeError(err)}`);
       throw err;
     }
   }
