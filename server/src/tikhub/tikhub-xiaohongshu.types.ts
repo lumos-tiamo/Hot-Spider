@@ -20,3 +20,43 @@ export interface TikHubXiaohongshuHotListData {
   date: string;
   items: TikHubXiaohongshuHotItem[];
 }
+
+/**
+ * Raw shape of one note from TikHub's Xiaohongshu get_user_posted_notes
+ * endpoint (app_v2), captured live (2026-08-14) using the docs' own example
+ * user_id (a real, active account).
+ */
+export interface TikHubXiaohongshuNoteImage {
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+export interface TikHubXiaohongshuNoteUser {
+  userid: string;
+  nickname?: string;
+  images?: string;
+}
+
+export interface TikHubXiaohongshuNoteItem {
+  id: string;
+  type?: string; // 'video' | 'normal' (photo)
+  title?: string;
+  desc?: string;
+  /** Unix seconds. */
+  create_time?: number;
+  likes?: number;
+  comments_count?: number;
+  collected_count?: number;
+  share_count?: number;
+  view_count?: number;
+  images_list?: TikHubXiaohongshuNoteImage[];
+  user?: TikHubXiaohongshuNoteUser;
+}
+
+export interface TikHubXiaohongshuUserPostedNotesData {
+  data: {
+    notes: TikHubXiaohongshuNoteItem[];
+    cursor?: string;
+  };
+}

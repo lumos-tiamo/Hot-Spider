@@ -13,6 +13,7 @@ import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter'
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
 import { WechatMpTikHubAdapter } from '../tikhub/adapters/wechat-mp.tikhub.adapter';
 import { WechatChannelsTikHubAdapter } from '../tikhub/adapters/wechat-channels.tikhub.adapter';
+import { TiktokTikHubAdapter } from '../tikhub/adapters/tiktok.tikhub.adapter';
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
@@ -102,6 +103,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly instagramAdapter: InstagramTikHubAdapter,
     private readonly wechatMpAdapter: WechatMpTikHubAdapter,
     private readonly wechatChannelsAdapter: WechatChannelsTikHubAdapter,
+    private readonly tiktokAdapter: TiktokTikHubAdapter,
     private readonly monitoredAccountsService: MonitoredAccountsService,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
@@ -667,10 +669,13 @@ export class HotspotScheduler implements OnApplicationBootstrap {
   private async processMonitoredAccounts(): Promise<void> {
     const accounts = await this.prisma.monitoredAccount.findMany({ where: { isActive: true } });
     if (accounts.length === 0) return;
-    this.logger.log(`👤 Fetching ${accounts.length} monitored accounts (Instagram/WeChat)...`);
+    this.logger.log(`👤 Fetching ${accounts.length} monitored accounts...`);
 
     const adapterMap: Record<string, (handle: string) => Promise<SearchResult[]>> = {
+      twitter: h => this.twitterAdapter.fetchUserPosts(h),
       instagram: h => this.instagramAdapter.fetchUserPosts(h),
+      xiaohongshu: h => this.xiaohongshuAdapter.fetchUserPosts(h),
+      tiktok: h => this.tiktokAdapter.fetchUserPosts(h),
       wechat_mp: h => this.wechatMpAdapter.fetchUserPosts(h),
       wechat_channels: h => this.wechatChannelsAdapter.fetchUserPosts(h),
     };

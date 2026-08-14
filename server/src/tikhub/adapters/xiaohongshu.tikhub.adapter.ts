@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { SearchResult } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
-import type { TikHubXiaohongshuHotListData } from '../tikhub-xiaohongshu.types';
-import { mapXiaohongshuHotItemToSearchResult } from './xiaohongshu-mapper';
+import type { TikHubXiaohongshuHotListData, TikHubXiaohongshuUserPostedNotesData } from '../tikhub-xiaohongshu.types';
+import { mapXiaohongshuHotItemToSearchResult, mapXiaohongshuNoteToSearchResult } from './xiaohongshu-mapper';
 
 const PLATFORM = 'xiaohongshu';
 
-/** Xiaohongshu adapter — trending-only, new coverage. */
+/** Xiaohongshu adapter — trending mode (fetchTrending) plus account
+ *  monitoring (fetchUserPosts, by numeric user_id). */
 @Injectable()
 export class XiaohongshuTikHubAdapter {
   constructor(private readonly client: TikHubClient) {}
@@ -19,6 +20,19 @@ export class XiaohongshuTikHubAdapter {
         PLATFORM,
       );
       return (data.items ?? []).map(mapXiaohongshuHotItemToSearchResult);
+    } catch {
+      return [];
+    }
+  }
+
+  async fetchUserPosts(userId: string): Promise<SearchResult[]> {
+    try {
+      const data = await this.client.get<TikHubXiaohongshuUserPostedNotesData>(
+        '/api/v1/xiaohongshu/app_v2/get_user_posted_notes',
+        { user_id: userId },
+        PLATFORM,
+      );
+      return (data.data?.notes ?? []).map(mapXiaohongshuNoteToSearchResult);
     } catch {
       return [];
     }

@@ -13,6 +13,7 @@ import {
   Settings,
   Sparkles,
   MessageSquare,
+  Users,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -46,6 +47,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { path: "/chat", label: "AI 问答", icon: <MessageSquare className="w-4 h-4" />, accent: "text-indigo-400" },
       { path: "/agent", label: "Agent 接入", icon: <Plug className="w-4 h-4" />, accent: "text-cyan-400" },
+      { path: "/monitored-accounts", label: "监控账号", icon: <Users className="w-4 h-4" />, accent: "text-rose-400" },
       { path: "/settings", label: "设置", icon: <Settings className="w-4 h-4" />, accent: "text-orange-400" },
       { path: "/changelog", label: "更新日志", icon: <History className="w-4 h-4" />, accent: "text-pink-400" },
       { path: "/about", label: "关于", icon: <Info className="w-4 h-4" />, accent: "text-slate-400" },
@@ -58,11 +60,6 @@ interface SidebarProps {
   onNavigate?: () => void;
 }
 
-/**
- * Brand mark — animated radar dish with sweep beam. Pure SVG, scales cleanly
- * to any size. The sweep arc rotates continuously via Tailwind's spin utility
- * with a custom slow duration.
- */
 /**
  * Original geometric spider mark — NOT Spider-Man (Marvel/Sony's copyrighted
  * character and suit design), which we can't legally reproduce in a shipped

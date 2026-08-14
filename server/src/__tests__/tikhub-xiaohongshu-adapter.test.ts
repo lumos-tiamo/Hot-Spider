@@ -29,3 +29,20 @@ describe('XiaohongshuTikHubAdapter.fetchTrending', () => {
     expect(await new XiaohongshuTikHubAdapter(client).fetchTrending()).toEqual([]);
   });
 });
+
+describe('XiaohongshuTikHubAdapter.fetchUserPosts', () => {
+  it('fetches a user note list by user_id and maps every note', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/xiaohongshu/app_v2/get_user_posted_notes');
+      expect(params.user_id).toBe('61b46d790000000010008153');
+      return { data: { notes: [{ id: '1' }, { id: '2' }] } };
+    });
+    const results = await new XiaohongshuTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPosts('61b46d790000000010008153');
+    expect(results).toHaveLength(2);
+  });
+
+  it('degrades to an empty array on failure', async () => {
+    const client = fakeClient(() => { throw new Error('boom'); });
+    expect(await new XiaohongshuTikHubAdapter(client).fetchUserPosts('61b46d790000000010008153')).toEqual([]);
+  });
+});

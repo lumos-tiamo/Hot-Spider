@@ -22,6 +22,7 @@ export const KNOWN_SETTINGS: Record<string, boolean> = {
   tikhub_platform_instagram_enabled: false,
   tikhub_platform_wechat_mp_enabled: false,
   tikhub_platform_wechat_channels_enabled: false,
+  tikhub_platform_tiktok_enabled: false,
 };
 
 export interface SettingOut {

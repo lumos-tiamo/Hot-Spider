@@ -116,14 +116,16 @@ export class HotspotsService {
     // cards would make whole events vanish from the source view — so skip the filter.
     if (!source) where.isClusterMain = true;
     if (source) {
-      // These platforms have both a bare keyword-search source ('twitter', 'instagram')
-      // and a per-account-monitored source ('twitter_openai', 'instagram_nasa', ...) —
-      // viewing "by source" should show both, not just whichever mode happened to
-      // produce a given item. wechat_mp/wechat_channels are account-monitoring-only
-      // (no bare row is ever created) and reddit is prefix-only — included here too
-      // since the bare-match half of the OR is simply never hit for those, which is
-      // harmless and keeps this one rule uniform instead of three near-duplicates.
-      const PREFIX_GROUP_SOURCES = new Set(['twitter', 'instagram', 'wechat_mp', 'wechat_channels', 'reddit']);
+      // These platforms have both a bare keyword-search/trending source
+      // ('twitter', 'instagram', 'xiaohongshu') and a per-account-monitored
+      // source ('twitter_openai', 'instagram_nasa', 'xiaohongshu_123', ...) —
+      // viewing "by source" should show both, not just whichever mode happened
+      // to produce a given item. wechat_mp/wechat_channels/tiktok are
+      // account-monitoring-only (no bare row is ever created) and reddit is
+      // prefix-only — included here too since the bare-match half of the OR
+      // is simply never hit for those, which is harmless and keeps this one
+      // rule uniform instead of several near-duplicates.
+      const PREFIX_GROUP_SOURCES = new Set(['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels', 'reddit']);
       if (PREFIX_GROUP_SOURCES.has(source)) {
         andConditions.push({ OR: [{ source }, { source: { startsWith: `${source}_` } }] });
       } else {

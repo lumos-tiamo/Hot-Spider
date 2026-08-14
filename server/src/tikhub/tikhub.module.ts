@@ -11,6 +11,7 @@ import { YoutubeTikHubAdapter } from './adapters/youtube.tikhub.adapter';
 import { InstagramTikHubAdapter } from './adapters/instagram.tikhub.adapter';
 import { WechatMpTikHubAdapter } from './adapters/wechat-mp.tikhub.adapter';
 import { WechatChannelsTikHubAdapter } from './adapters/wechat-channels.tikhub.adapter';
+import { TiktokTikHubAdapter } from './adapters/tiktok.tikhub.adapter';
 
 const ADAPTERS = [
   TwitterTikHubAdapter,
@@ -23,6 +24,7 @@ const ADAPTERS = [
   InstagramTikHubAdapter,
   WechatMpTikHubAdapter,
   WechatChannelsTikHubAdapter,
+  TiktokTikHubAdapter,
 ];
 
 @Module({

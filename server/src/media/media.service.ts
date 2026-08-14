@@ -15,6 +15,9 @@ const ALLOWED_DOMAINS = [
   'cdninstagram.com', 'fbcdn.net', // Instagram media (scontent-*.cdninstagram.com / *.fbcdn.net edge hosts)
   'mmbiz.qpic.cn', // WeChat MP article cover images
   'wxapp.tc.qq.com', // WeChat Channels video/cover CDN
+  'rednotecdn.com', // Xiaohongshu media (sns-i11.rednotecdn.com, sns-avatar-qc.rednotecdn.com)
+  'tiktokcdn-us.com', // TikTok covers/avatars (p16-common-sign.tiktokcdn-us.com)
+  'tiktok.com', // TikTok video playAddr (v16-webapp-prime.us.tiktok.com)
 ];
 
 function isAllowedHost(hostname: string): boolean {

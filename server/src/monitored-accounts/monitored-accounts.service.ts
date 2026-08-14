@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
-export const MONITORABLE_PLATFORMS = ['instagram', 'wechat_mp', 'wechat_channels'] as const;
+export const MONITORABLE_PLATFORMS = ['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels'] as const;
 export type MonitorablePlatform = (typeof MONITORABLE_PLATFORMS)[number];
 
 /**

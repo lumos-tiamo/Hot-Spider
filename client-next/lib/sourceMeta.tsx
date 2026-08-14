@@ -1,4 +1,4 @@
-import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard, Youtube, Instagram, Video } from 'lucide-react';
+import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard, Youtube, Instagram, Video, Music2 } from 'lucide-react';
 
 /**
  * Source → icon / display-label helpers shared by the hotspot radar, curated
@@ -11,7 +11,8 @@ export function getSourceIcon(source: string, className = 'w-4 h-4') {
   if (source === 'bilibili') return <Eye className={className} />;
   if (source === 'weibo') return <Activity className={className} />;
   if (source === 'douyin') return <Flame className={className} />;
-  if (source === 'xiaohongshu') return <BookHeart className={className} />;
+  if (source === 'xiaohongshu' || source.startsWith('xiaohongshu_')) return <BookHeart className={className} />;
+  if (source === 'tiktok' || source.startsWith('tiktok_')) return <Music2 className={className} />;
   if (source === 'zhihu') return <GraduationCap className={className} />;
   if (source === 'kuaishou') return <Clapperboard className={className} />;
   if (source === 'sogou') return <Search className={className} />;
@@ -41,6 +42,7 @@ const SOURCE_LABELS: Record<string, string> = {
   instagram: 'Instagram',
   wechat_mp: '微信公众号',
   wechat_channels: '微信视频号',
+  tiktok: 'TikTok',
 };
 
 const RSS_LABELS: Record<string, string> = {
@@ -107,5 +109,7 @@ export function getSourceLabel(source: string): string {
   if (source.startsWith('instagram_')) return '@' + source.slice(10);
   if (source.startsWith('wechat_mp_')) return `微信公众号 (${source.slice(10)})`;
   if (source.startsWith('wechat_channels_')) return `微信视频号 (${source.slice(16)})`;
+  if (source.startsWith('xiaohongshu_')) return `小红书 (${source.slice(12)})`;
+  if (source.startsWith('tiktok_')) return `TikTok (${source.slice(7)})`;
   return source;
 }

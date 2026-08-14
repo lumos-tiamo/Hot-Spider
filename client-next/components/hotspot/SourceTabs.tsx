@@ -22,6 +22,7 @@ const SOURCES: { value: string; label: string }[] = [
   { value: 'bilibili', label: 'Bilibili' },
   { value: 'youtube', label: 'YouTube' },
   { value: 'instagram', label: 'Instagram' },
+  { value: 'tiktok', label: 'TikTok' },
   { value: 'wechat_mp', label: '微信公众号' },
   { value: 'wechat_channels', label: '微信视频号' },
   { value: 'hackernews', label: 'HackerNews' },

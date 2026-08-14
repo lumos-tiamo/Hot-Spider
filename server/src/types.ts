@@ -10,7 +10,7 @@ export interface SearchResult {
   title: string;
   content: string;
   url: string;
-  source: 'twitter' | 'bing' | 'google' | 'duckduckgo' | 'hackernews' | 'sogou' | 'bilibili' | 'weibo' | 'douyin' | 'xiaohongshu' | 'zhihu' | 'kuaishou' | 'youtube' | 'instagram' | 'wechat_mp' | 'wechat_channels';
+  source: 'twitter' | 'bing' | 'google' | 'duckduckgo' | 'hackernews' | 'sogou' | 'bilibili' | 'weibo' | 'douyin' | 'xiaohongshu' | 'zhihu' | 'kuaishou' | 'youtube' | 'instagram' | 'wechat_mp' | 'wechat_channels' | 'tiktok';
   sourceId?: string;
   publishedAt?: Date;
   viewCount?: number;
