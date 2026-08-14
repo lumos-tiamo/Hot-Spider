@@ -44,17 +44,38 @@ export function TopicsMap({ cells }: Props) {
 
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
 
+    // The server sends up to 12 tags per category, but that many similar-sized
+    // small tags crammed next to one dominant tag (e.g. "Agent" showing up
+    // huge in every category) produced a wall of illegible single-character
+    // slivers. Capping at 7 and pre-shading each leaf by its rank within the
+    // category (darkest = most-mentioned) keeps every box readable and gives
+    // the map some visual depth instead of one flat color per category.
+    const MAX_LEAVES_PER_CATEGORY = 7;
+
+    function shadeColor(hex: string, percent: number): string {
+      const num = parseInt(hex.slice(1), 16);
+      const amt = Math.round(2.55 * percent);
+      const r = Math.min(255, Math.max(0, (num >> 16) + amt));
+      const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + amt));
+      const b = Math.min(255, Math.max(0, (num & 0xff) + amt));
+      return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+    }
+
     const byCategory = new Map<string, { name: string; value: number }[]>();
     for (const cell of cells) {
       if (!byCategory.has(cell.category)) byCategory.set(cell.category, []);
       byCategory.get(cell.category)!.push({ name: cell.tag, value: cell.count });
     }
 
-    const data = [...byCategory.entries()].map(([category, children]) => ({
-      name: CATEGORY_LABELS[category] ?? category,
-      children,
-      itemStyle: { color: CATEGORY_COLORS[category] ?? '#64748b' },
-    }));
+    const data = [...byCategory.entries()].map(([category, children]) => {
+      const base = CATEGORY_COLORS[category] ?? '#64748b';
+      const top = [...children].sort((a, b) => b.value - a.value).slice(0, MAX_LEAVES_PER_CATEGORY);
+      return {
+        name: CATEGORY_LABELS[category] ?? category,
+        itemStyle: { color: base },
+        children: top.map((child, i) => ({ ...child, itemStyle: { color: shadeColor(base, -i * 7) } })),
+      };
+    });
 
     chartRef.current.setOption({
       backgroundColor: 'transparent',
@@ -70,28 +91,34 @@ export function TopicsMap({ cells }: Props) {
           data,
           roam: false,
           nodeClick: 'zoomToNode',
+          squareRatio: 1.2,
           breadcrumb: { show: true, itemStyle: { color: isDark ? '#1e2140' : '#f1f5f9' } },
           label: {
             show: true,
             color: '#fff',
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: 500,
+            overflow: 'truncate',
+            ellipsis: '…',
           },
           upperLabel: {
             show: true,
-            height: 26,
+            height: 28,
             color: '#fff',
-            fontWeight: 600,
+            fontWeight: 700,
+            fontSize: 13,
           },
           itemStyle: {
             borderColor: isDark ? '#0a0a16' : '#ffffff',
             borderWidth: 2,
-            gapWidth: 2,
+            gapWidth: 3,
+            borderRadius: 6,
           },
           levels: [
-            { itemStyle: { borderWidth: 0, gapWidth: 3 } },
-            { itemStyle: { gapWidth: 2 } },
+            { itemStyle: { borderWidth: 0, gapWidth: 4, borderRadius: 8 } },
+            { itemStyle: { gapWidth: 3, borderRadius: 6 } },
           ],
+          visibleMin: 250,
         },
       ],
     });

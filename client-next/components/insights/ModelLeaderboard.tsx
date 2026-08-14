@@ -14,6 +14,24 @@ const RANK_STYLES = [
 ];
 
 /**
+ * The AI tags a hotspot category='model' whenever the CONTENT is about
+ * models, but the tags themselves are free-form topic keywords, not
+ * necessarily model/company names — "Agent", "大模型", "模型发布", "模型评测",
+ * "安全" all showed up ranked above actual models (Claude, GPT-5.6) in
+ * production. This denylist is a pragmatic filter for the generic terms
+ * observed flooding the leaderboard; it'll need occasional additions as new
+ * generic topic words show up, same as this codebase's other curated lists
+ * (KEYWORD_GROUPS, MONITORABLE_PLATFORMS, etc.) — there's no reliable
+ * heuristic (script/capitalization) that separates "a real model or company
+ * name" from "a generic AI topic phrase" across both English and Chinese tags.
+ */
+const NON_MODEL_TERMS = new Set([
+  'Agent', 'AI代理', '大模型', '模型发布', '模型评测', '模型', '安全', '开源',
+  '推理', '效率', '产品发布', '产品动态', '行业趋势', '行业动态', '多模态',
+  '搜索', '本地部署', '可解释性', 'AI', 'AI应用', '智能体',
+]);
+
+/**
  * "模型榜单" — top AI models by mention count, filtered from the same
  * category+tag counts that back the Topics map (category === 'model').
  * Ranked by position (like AIHOT's hot-topics rank), not a raw score users
@@ -21,7 +39,7 @@ const RANK_STYLES = [
  */
 export function ModelLeaderboard({ cells }: Props) {
   const models = cells
-    .filter((c) => c.category === 'model')
+    .filter((c) => c.category === 'model' && !NON_MODEL_TERMS.has(c.tag))
     .sort((a, b) => b.count - a.count)
     .slice(0, 20);
 
