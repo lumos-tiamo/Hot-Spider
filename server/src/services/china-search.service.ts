@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import crypto from 'crypto';
 import type { SearchResult } from '../types';
-import { withRetry } from '../utils/retry';
 
 const USER_AGENTS = [
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -112,81 +110,6 @@ export class ChinaSearchService {
     }
   }
 
-  async searchBilibili(query: string): Promise<SearchResult[]> {
-    await this.bilibiliLimiter.wait();
-
-    try {
-      const buvid3 = `${crypto.randomUUID()}infoc`;
-
-      const response = await withRetry(
-        () => axios.get<any>(
-          'https://api.bilibili.com/x/web-interface/search/type',
-          {
-            // order=totalrank → combined ranking (heat + relevance), better than pure pubdate
-            //   which floods us with low-quality fresh uploads from tiny channels.
-            // pagesize=30 → fetch more so we have enough after quality filter.
-            params: { keyword: query, search_type: 'video', order: 'totalrank', page: 1, pagesize: 30 },
-            headers: {
-              'User-Agent': this.getRandomUserAgent(),
-              Referer: 'https://search.bilibili.com/',
-              Accept: 'application/json',
-              Cookie: `buvid3=${buvid3}`,
-            },
-            timeout: 15000,
-          },
-        ),
-        { retries: 2, delayMs: 700, label: `Bilibili "${query}"` },
-      );
-
-      if (response.data.code !== 0 || !response.data.data?.result) {
-        console.log(`Bilibili search: no results or API error (code: ${response.data.code})`);
-        return [];
-      }
-
-      const raw = response.data.data.result;
-
-      // Quality filter — drop low-engagement videos from tiny channels.
-      // Pass if ANY of: views ≥ 10000, likes ≥ 200, fan count ≥ 1000.
-      // Plus minimum description length (avoid empty stub videos).
-      const filtered = raw.filter((v: any) => {
-        const views = v.play || 0;
-        const likes = v.like || 0;
-        const fans = v.fans || 0;
-        const passQuality = views >= 10000 || likes >= 200 || fans >= 1000;
-        const passContent = (v.description || '').length >= 10 || v.title.length >= 15;
-        return passQuality && passContent;
-      });
-
-      // Take top 12 by combined heat after quality filter
-      const ranked = filtered
-        .sort((a: any, b: any) => (b.play || 0) + (b.like || 0) * 50 - ((a.play || 0) + (a.like || 0) * 50))
-        .slice(0, 12);
-
-      const results: SearchResult[] = ranked.map((video: any) => ({
-        title: video.title.replace(/<\/?em[^>]*>/g, ''),
-        content: video.description || video.title.replace(/<\/?em[^>]*>/g, ''),
-        url: `https://www.bilibili.com/video/${video.bvid}`,
-        source: 'bilibili' as const,
-        sourceId: video.bvid,
-        publishedAt: new Date(video.pubdate * 1000),
-        viewCount: video.play,
-        likeCount: video.like,
-        commentCount: video.review,
-        danmakuCount: video.danmaku,
-        biliCategory: video.typename || video.type_name || '',
-        biliTags: video.tag || '',
-        favoritesCount: video.favorites || 0,
-        author: { name: video.author, username: String(video.mid), followers: video.fans || null },
-      }));
-
-      console.log(`Bilibili search for "${query}": ${raw.length} → ${filtered.length} after quality filter → top ${results.length}`);
-      return results;
-    } catch (error) {
-      console.error('Bilibili search error:', error instanceof Error ? error.message : error);
-      return [];
-    }
-  }
-
   async searchWeibo(query: string): Promise<SearchResult[]> {
     await this.weiboLimiter.wait();
 
@@ -234,45 +157,6 @@ export class ChinaSearchService {
       return results;
     } catch (error) {
       console.error('Weibo hot search error:', error instanceof Error ? error.message : error);
-      return [];
-    }
-  }
-
-  /** Bilibili science/tech ranking — no keyword required */
-  async getBilibiliTrending(): Promise<SearchResult[]> {
-    await this.bilibiliLimiter.wait();
-    try {
-      const response = await axios.get<any>(
-        'https://api.bilibili.com/x/web-interface/ranking/v2',
-        {
-          params: { rid: 36, type: 'all', day: 3 }, // rid=36 科技
-          headers: {
-            'User-Agent': this.getRandomUserAgent(),
-            Referer: 'https://www.bilibili.com/ranking/',
-            Accept: 'application/json',
-          },
-          timeout: 15000,
-        },
-      );
-      if (response.data.code !== 0 || !response.data.data?.list) return [];
-      return response.data.data.list.map((v: any) => ({
-        title: v.title,
-        content: v.desc || v.title,
-        url: `https://www.bilibili.com/video/${v.bvid}`,
-        source: 'bilibili' as const,
-        sourceId: v.bvid,
-        publishedAt: new Date(v.pubdate * 1000),
-        viewCount: v.stat?.view || 0,
-        likeCount: v.stat?.like || 0,
-        commentCount: v.stat?.reply || 0,
-        danmakuCount: v.stat?.danmaku || 0,
-        favoritesCount: v.stat?.favorite || 0,
-        biliCategory: v.tname || '',
-        biliTags: '',
-        author: { name: v.owner?.name, username: String(v.owner?.mid) },
-      }));
-    } catch (error) {
-      console.error('Bilibili trending error:', error instanceof Error ? error.message : error);
       return [];
     }
   }
@@ -340,46 +224,16 @@ export class ChinaSearchService {
     }
   }
 
-  private async getBilibiliUserVideos(mid: number): Promise<SearchResult[]> {
-    await this.bilibiliLimiter.wait();
-
-    try {
-      const response = await axios.get<any>(
-        'https://api.bilibili.com/x/space/arc/search',
-        {
-          params: { mid, pn: 1, ps: 10, order: 'pubdate' },
-          headers: {
-            'User-Agent': this.getRandomUserAgent(),
-            Referer: `https://space.bilibili.com/${mid}`,
-            Accept: 'application/json',
-          },
-          timeout: 15000,
-        },
-      );
-
-      if (response.data.code !== 0 || !response.data.data?.list?.vlist) return [];
-
-      return response.data.data.list.vlist.map((video: any) => ({
-        title: video.title,
-        content: video.description || video.title,
-        url: `https://www.bilibili.com/video/${video.bvid}`,
-        source: 'bilibili' as const,
-        sourceId: video.bvid,
-        publishedAt: new Date(video.created * 1000),
-        viewCount: video.play,
-        commentCount: video.comment || video.review,
-        danmakuCount: video.danmaku,
-        author: { name: video.author, username: String(video.mid) },
-      }));
-    } catch (error) {
-      console.error('Bilibili user videos error:', error instanceof Error ? error.message : error);
-      return [];
-    }
-  }
-
-  async detectAndFetchAccount(keyword: string): Promise<{ accounts: AccountInfo[]; results: SearchResult[] }> {
+  /**
+   * Finds the Bilibili account matching a keyword (e.g. a company/product name).
+   * Only the detection step lives here — TikHub has no "search user by name"
+   * endpoint, so this is the one piece of the old scrape that couldn't move to
+   * BilibiliTikHubAdapter. Fetching that account's videos once detected goes
+   * through the adapter (see hotspot.scheduler.ts::processKeyword), same as
+   * any other known-uid fetch.
+   */
+  async detectAndFetchAccount(keyword: string): Promise<{ accounts: AccountInfo[] }> {
     const accounts: AccountInfo[] = [];
-    const results: SearchResult[] = [];
 
     try {
       const biliUser = await this.searchBilibiliUser(keyword);
@@ -394,13 +248,11 @@ export class ChinaSearchService {
           avatar: biliUser.upic,
         });
         console.log(`🎯 Detected Bilibili account: ${biliUser.uname} (${biliUser.fans} fans)`);
-        const userVideos = await this.getBilibiliUserVideos(biliUser.mid);
-        results.push(...userVideos);
       }
     } catch (error) {
       console.error('Bilibili account detection error:', error instanceof Error ? error.message : error);
     }
 
-    return { accounts, results };
+    return { accounts };
   }
 }

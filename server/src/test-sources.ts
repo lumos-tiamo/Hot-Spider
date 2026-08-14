@@ -8,6 +8,8 @@ dotenv.config();
 
 import { TikHubClient } from './tikhub/tikhub-client.service';
 import { TwitterTikHubAdapter } from './tikhub/adapters/twitter.tikhub.adapter';
+import { BilibiliTikHubAdapter } from './tikhub/adapters/bilibili.tikhub.adapter';
+import { WeiboTikHubAdapter } from './tikhub/adapters/weibo.tikhub.adapter';
 import { SearchService } from './services/search.service';
 import { ChinaSearchService } from './services/china-search.service';
 
@@ -17,15 +19,18 @@ const _tikhubConfig = {
   getApiKey: async () => process.env.TIKHUB_API_KEY ?? null,
   isPlatformEnabled: async () => true,
 } as unknown as import('./tikhub/tikhub-config.service').TikHubConfigService;
-const _twitter = new TwitterTikHubAdapter(new TikHubClient(_tikhubConfig));
+const _client = new TikHubClient(_tikhubConfig);
+const _twitter = new TwitterTikHubAdapter(_client);
+const _bilibili = new BilibiliTikHubAdapter(_client);
+const _weibo = new WeiboTikHubAdapter(_client);
 const _search = new SearchService();
 const _china = new ChinaSearchService();
 const searchTwitter = _twitter.searchByKeyword.bind(_twitter);
 const searchBing = _search.searchBing.bind(_search);
 const searchHackerNews = _search.searchHackerNews.bind(_search);
 const searchSogou = _china.searchSogou.bind(_china);
-const searchBilibili = _china.searchBilibili.bind(_china);
-const searchWeibo = _china.searchWeibo.bind(_china);
+const searchBilibili = _bilibili.searchByKeyword.bind(_bilibili);
+const searchWeibo = _weibo.fetchTrending.bind(_weibo);
 
 const TEST_QUERY = 'Codex';
 
@@ -63,7 +68,7 @@ async function main() {
   results.push(await testSource('HackerNews', () => searchHackerNews(TEST_QUERY)));
   results.push(await testSource('Sogou', () => searchSogou(TEST_QUERY)));
   results.push(await testSource('Bilibili', () => searchBilibili(TEST_QUERY)));
-  results.push(await testSource('Weibo', () => searchWeibo(TEST_QUERY)));
+  results.push(await testSource('Weibo (trending, no keyword)', () => searchWeibo()));
 
   console.log(`\n${'='.repeat(50)}`);
   console.log('SUMMARY');

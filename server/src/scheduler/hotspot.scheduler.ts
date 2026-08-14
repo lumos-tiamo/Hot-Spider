@@ -11,6 +11,7 @@ import { ZhihuTikHubAdapter } from '../tikhub/adapters/zhihu.tikhub.adapter';
 import { KuaishouTikHubAdapter } from '../tikhub/adapters/kuaishou.tikhub.adapter';
 import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter';
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
+import { BilibiliTikHubAdapter } from '../tikhub/adapters/bilibili.tikhub.adapter';
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
@@ -91,6 +92,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly kuaishouAdapter: KuaishouTikHubAdapter,
     private readonly youtubeAdapter: YoutubeTikHubAdapter,
     private readonly instagramAdapter: InstagramTikHubAdapter,
+    private readonly bilibiliAdapter: BilibiliTikHubAdapter,
     private readonly monitoredAccountsService: MonitoredAccountsService,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
@@ -258,7 +260,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     // NOTE: getWeiboHotAll removed — Weibo trending is too noisy (celebrity/sports/news).
     // Weibo is only queried via KEYWORD_GROUPS with specific AI keywords.
     const biliTrendR = await Promise.allSettled([
-      this.chinaSearchService.getBilibiliTrending(),
+      this.bilibiliAdapter.fetchTrending(),
     ]);
 
     // Collect results with optional category hints
@@ -728,19 +730,24 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     let count = 0;
 
     try {
-      const accountResult = await this.chinaSearchService.detectAndFetchAccount(keyword.text);
+      // detectAndFetchAccount only finds the matching Bilibili account now (TikHub has
+      // no "search user by name" endpoint) — fetching that account's videos goes through
+      // the TikHub adapter below, same as any other known-uid fetch.
+      const { accounts: detectedAccounts } = await this.chinaSearchService.detectAndFetchAccount(keyword.text);
       const expandedKeywords = await this.aiService.expandKeyword(keyword.text);
 
-      const [twitterR, bingR, hnR, biliR, youtubeR, instagramR] = await Promise.allSettled([
+      const [twitterR, bingR, hnR, biliR, youtubeR, instagramR, accountVideosR] = await Promise.allSettled([
         this.twitterAdapter.searchByKeyword(keyword.text),
         this.searchService.searchBing(keyword.text),
         this.searchService.searchHackerNews(keyword.text),
-        this.chinaSearchService.searchBilibili(keyword.text),
+        this.bilibiliAdapter.searchByKeyword(keyword.text),
         this.youtubeAdapter.searchByKeyword(keyword.text),
         this.instagramAdapter.searchByKeyword(keyword.text),
+        Promise.all(detectedAccounts.map(acc => this.bilibiliAdapter.fetchUserPosts(acc.id))),
       ]);
 
-      const allResults: SearchResult[] = [...accountResult.results];
+      const allResults: SearchResult[] = [];
+      if (accountVideosR.status === 'fulfilled') allResults.push(...accountVideosR.value.flat());
       for (const r of [twitterR, bingR, hnR, biliR, youtubeR, instagramR]) {
         if (r.status === 'fulfilled') allResults.push(...r.value);
       }
@@ -994,7 +1001,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     const sourceMap: Record<string, (q: string) => Promise<SearchResult[]>> = {
       bing:       q => this.searchService.searchBing(q),
       hackernews: q => this.searchService.searchHackerNews(q),
-      bilibili:   q => this.chinaSearchService.searchBilibili(q),
+      bilibili:   q => this.bilibiliAdapter.searchByKeyword(q),
       twitter:    q => this.twitterAdapter.searchByKeyword(q),
     };
 
