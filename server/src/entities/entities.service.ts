@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { buildEntityGraph } from './graph';
 import OpenAI from 'openai';
 
 @Injectable()
@@ -44,46 +45,13 @@ export class EntitiesService {
     return { ...card, trend, latestNews, relations };
   }
 
-  async getGraph() {
+  async getGraph(maxSatellites?: number) {
     const [cards, relations] = await Promise.all([
-      this.prisma.entityCard.findMany({ select: { name: true, type: true } }),
+      this.prisma.entityCard.findMany({ select: { name: true, type: true, relatedData: true } }),
       this.prisma.entityRelation.findMany(),
     ]);
 
-    const trackedNames = new Set(cards.map((c) => c.name));
-
-    // Add satellite nodes from relatedData of tracked entities
-    const allCards = await this.prisma.entityCard.findMany({ select: { name: true, type: true, relatedData: true } });
-    const satelliteNodes: { name: string; type: string; isTracked: false }[] = [];
-    const seenSatellites = new Set<string>(trackedNames);
-
-    for (const card of allCards) {
-      if (!card.relatedData) continue;
-      try {
-        const data = JSON.parse(card.relatedData) as { relatedCompanies?: string[]; relatedModels?: string[] };
-        const candidates = [...(data.relatedCompanies ?? []), ...(data.relatedModels ?? [])].slice(0, 3);
-        for (const name of candidates) {
-          if (!seenSatellites.has(name)) {
-            seenSatellites.add(name);
-            satelliteNodes.push({ name, type: 'satellite', isTracked: false });
-          }
-        }
-      } catch {}
-    }
-
-    const nodes = [
-      ...cards.map((c) => ({ name: c.name, type: c.type ?? 'technology', isTracked: true })),
-      ...satelliteNodes,
-    ];
-
-    const edges = relations.map((r) => ({
-      id: `${r.fromName}-${r.toName}`,
-      fromName: r.fromName,
-      toName: r.toName,
-      relation: r.relation,
-    }));
-
-    return { nodes, edges };
+    return buildEntityGraph(cards, relations, maxSatellites);
   }
 
   async createForKeyword(keywordId: string, name: string): Promise<void> {

@@ -11,8 +11,8 @@ export class EntitiesController {
   }
 
   @Get('graph')
-  getGraph() {
-    return this.entitiesService.getGraph();
+  getGraph(@Query('maxSatellites') maxSatellites?: string) {
+    return this.entitiesService.getGraph(maxSatellites ? parseInt(maxSatellites, 10) : undefined);
   }
 
   @Get('news')
