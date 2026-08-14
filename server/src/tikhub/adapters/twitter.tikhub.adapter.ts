@@ -83,4 +83,23 @@ export class TwitterTikHubAdapter {
       return [];
     }
   }
+
+  /**
+   * Top comments on a tweet — not wired into the scoring pipeline yet (no
+   * current caller), but available for a future "why is this viral" context
+   * feature (e.g. feeding reply sentiment into AI summarization/rewriting)
+   * without a second adapter to build when that need shows up.
+   */
+  async fetchComments(tweetId: string): Promise<SearchResult[]> {
+    try {
+      const data = await this.client.get<TikHubSearchTimelineData>(
+        '/api/v1/twitter/web/fetch_post_comments',
+        { tweet_id: tweetId },
+        PLATFORM,
+      );
+      return (data.timeline ?? []).map(mapTikHubTweetToSearchResult);
+    } catch {
+      return [];
+    }
+  }
 }

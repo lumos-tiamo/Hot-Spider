@@ -32,8 +32,19 @@ export function getAuthorityScore(source: string, sourceTier: SourceTier | null 
     sourceBonus = 20;
   } else if (source === 'bing') {
     sourceBonus = 10;
+  } else if (source === 'zhihu') {
+    // Long-form Q&A — generally more substantive than a short-video/social feed.
+    sourceBonus = 15;
+  } else if (source === 'weibo' || source === 'bilibili') {
+    sourceBonus = 10;
+  } else if (source === 'xiaohongshu') {
+    sourceBonus = 8;
+  } else if (source === 'douyin') {
+    sourceBonus = 7;
+  } else if (source === 'kuaishou') {
+    sourceBonus = 6;
   } else {
-    // sogou / bilibili / weibo — search/community, lowest
+    // sogou — pure web search aggregator, no platform authority of its own
     sourceBonus = 5;
   }
 

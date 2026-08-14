@@ -77,3 +77,24 @@ describe('TwitterTikHubAdapter.fetchUserPosts', () => {
     expect(await adapter.fetchUserPosts('OpenAI')).toEqual([]);
   });
 });
+
+describe('TwitterTikHubAdapter.fetchComments', () => {
+  it('fetches a tweet\'s top comments and maps every item without quality filtering', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/twitter/web/fetch_post_comments');
+      expect(params.tweet_id).toBe('123');
+      return { status: 'ok', timeline: [LOW_QUALITY_TWEET] };
+    });
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+
+    const results = await adapter.fetchComments('123');
+
+    expect(results).toHaveLength(1);
+    expect(results[0].sourceId).toBe('2');
+  });
+
+  it('degrades to an empty array on failure', async () => {
+    const adapter = new TwitterTikHubAdapter(fakeClient(() => { throw new Error('boom'); }));
+    expect(await adapter.fetchComments('123')).toEqual([]);
+  });
+});
