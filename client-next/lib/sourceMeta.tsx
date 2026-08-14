@@ -61,6 +61,7 @@ const RSS_LABELS: Record<string, string> = {
   techcrunch: 'TechCrunch',
   synced: 'Synced',
   github: 'GitHub Blog',
+  github_hot: 'GitHub Hot',
   infoq: 'InfoQ',
   hacker_news: 'Hacker News Best',
   v2ex: 'V2EX 热帖',

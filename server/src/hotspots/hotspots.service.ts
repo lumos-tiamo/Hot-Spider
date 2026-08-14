@@ -5,6 +5,7 @@ import { SearchService } from '../services/search.service';
 import { AiService } from '../services/ai.service';
 import { sortHotspots } from '../utils/sortHotspots';
 import { aggregateHeatmapRows, type HeatmapCell, type HeatmapRow } from './heatmap';
+import { aggregateTopicRows, type TopicCell, type TopicRow } from './topics';
 import { RewriteService } from './rewrite.service';
 import type { TweetContext } from './rewrite-prompt';
 
@@ -257,6 +258,42 @@ export class HotspotsService {
     `;
 
     return aggregateHeatmapRows(rows);
+  }
+
+  /**
+   * Per-category top tags over the last N days, for the Insights "Topics
+   * 主题地图" treemap. Only cluster mains — otherwise the same real-world
+   * event reported by 5 sources would inflate its tags' counts 5x. Reuses
+   * the AI-generated `tags` column; no new AI calls.
+   */
+  async getTopics(days = 7): Promise<TopicCell[]> {
+    const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
+    const rows = await this.prisma.$queryRaw<TopicRow[]>`
+      SELECT category, tags
+      FROM Hotspot
+      WHERE COALESCE(publishedAt, createdAt) >= ${sinceMs} AND isClusterMain = 1
+    `;
+    return aggregateTopicRows(rows);
+  }
+
+  /**
+   * All reports sharing one clusterKey, oldest first — the "事件时间线"
+   * (story timeline) view: same real-world event, multiple sources, read as
+   * one evolving thread instead of scattered disconnected cards.
+   */
+  async getStory(clusterKey: string) {
+    const items = await this.prisma.hotspot.findMany({
+      where: { clusterKey },
+      include: { keyword: true },
+    });
+    if (items.length === 0) throw new NotFoundException('Story not found');
+
+    const sorted = [...items].sort((a, b) => {
+      const ta = (a.publishedAt ?? a.createdAt).getTime();
+      const tb = (b.publishedAt ?? b.createdAt).getTime();
+      return ta - tb;
+    });
+    return sorted.map(parseMedia);
   }
 
   async findOne(id: string) {

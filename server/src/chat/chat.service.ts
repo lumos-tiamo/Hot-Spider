@@ -93,8 +93,8 @@ export class ChatService {
       .map((h, i) => `[${i + 1}] ${h.title}\n摘要: ${h.summary || h.content.slice(0, 100)}\n来源: ${h.source} | 时间: ${h.publishedAt?.toLocaleDateString('zh-CN') || '未知'}`)
       .join('\n\n');
 
-    const systemPrompt = `你是 AI Hot Radar 的 AI 助手，专注 AI 行业热点分析。
-基于以下从数据库检索到的最新 AI 资讯来回答用户问题。如果资讯中没有相关信息，请诚实说明，不要编造内容。
+    const systemPrompt = `你是 Hot Spider 的 AI 助手，专注多平台热点资讯分析（覆盖 Twitter/X、微博、抖音、小红书、知乎、快手、Bilibili、YouTube、Instagram、微信、HackerNews、Reddit 等信源）。
+基于以下从数据库检索到的最新资讯来回答用户问题。如果资讯中没有相关信息，请诚实说明，不要编造内容。
 回答用中文，简洁准确。
 
 ${contextText ? `=== 相关资讯 ===\n${contextText}\n=== 资讯结束 ===` : '（暂无相关资讯，请基于你的知识回答）'}`;

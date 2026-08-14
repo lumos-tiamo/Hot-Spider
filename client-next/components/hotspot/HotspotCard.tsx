@@ -1,12 +1,13 @@
 'use client';
 import { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { m, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle, Flame, Zap, TrendingUp,
   Eye, Activity, Clock, Target, MessageCircle, Repeat2, Quote, User,
   ShieldAlert, ChevronDown, ChevronUp, ThermometerSun, FileText,
-  Sparkles, Wand2, Loader2,
+  Sparkles, Wand2, Loader2, GitBranch,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getSourceIcon, getSourceLabel } from '../../lib/sourceMeta';
@@ -293,6 +294,15 @@ export function HotspotCard({
               <Activity className="w-3 h-3" />
               抓取 {relativeTime(hotspot.createdAt)}
             </time>
+            {hotspot.clusterKey && (
+              <Link
+                href={`/story/${encodeURIComponent(hotspot.clusterKey)}`}
+                className="flex items-center gap-1 text-[var(--accent-blue)]/70 dark:text-blue-400/70 hover:text-[var(--accent-blue)] dark:hover:text-blue-400 transition-colors"
+              >
+                <GitBranch className="w-3 h-3" />
+                查看完整事件
+              </Link>
+            )}
           </div>
 
           {/* AI relevance reason — only present for keyword-matched cards.

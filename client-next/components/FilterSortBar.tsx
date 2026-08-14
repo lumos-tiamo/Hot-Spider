@@ -63,6 +63,7 @@ const SOURCE_OPTIONS = [
   { value: 'rss_techcrunch', label: 'TechCrunch' },
   { value: 'rss_synced', label: 'Synced' },
   { value: 'rss_github', label: 'GitHub Blog' },
+  { value: 'rss_github_hot', label: 'GitHub Hot' },
   { value: 'rss_wheresyoured', label: "Where's Your Ed At" },
   // Chinese sources
   { value: 'rss_ithome', label: 'IT之家' },

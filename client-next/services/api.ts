@@ -1,3 +1,5 @@
+import type { Hotspot as RichHotspot } from '../types';
+
 const API_BASE = '/api';
 
 export interface Keyword {
@@ -113,6 +115,12 @@ export interface HeatmapCell {
   count: number;
 }
 
+export interface TopicCell {
+  category: string;
+  tag: string;
+  count: number;
+}
+
 // Hotspots API
 export const hotspotsApi = {
   getAll: (params?: { 
@@ -143,6 +151,12 @@ export const hotspotsApi = {
 
   getHeatmap: (range: '7d' | '30d' = '7d') =>
     request<HeatmapCell[]>(`/hotspots/heatmap?range=${range}`),
+
+  getTopics: (days: number = 7) =>
+    request<TopicCell[]>(`/hotspots/topics?days=${days}`),
+
+  getStory: (clusterKey: string) =>
+    request<RichHotspot[]>(`/hotspots/story/${encodeURIComponent(clusterKey)}`),
 
   getById: (id: string) => request<Hotspot>(`/hotspots/${id}`),
   

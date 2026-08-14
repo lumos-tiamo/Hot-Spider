@@ -20,8 +20,8 @@ export class AgentController {
   }
 
   @Get('api/agent/search')
-  search(@Query('q') q = '', @Query('limit') limit = '20') {
-    return this.agentService.search(q, Number(limit));
+  search(@Query('q') q = '', @Query('limit') limit = '20', @Query('source') source?: string) {
+    return this.agentService.search(q, Number(limit), source);
   }
 
   @Get('api/agent/stats')
@@ -43,8 +43,8 @@ export class AgentController {
   async getCuratedRss(@Res() res: any) {
     const items = await this.agentService.getCurated(50, 0);
     const xml = this.agentService.buildRssXml(
-      'AI Hot Radar · 精选资讯',
-      '经过 AI 五维评分精选的 AI 行业资讯',
+      'Hot Spider · 精选资讯',
+      '经过 AI 五维评分精选的多平台热点资讯',
       items,
     );
     res.type('application/xml').send(xml);
@@ -58,8 +58,8 @@ export class AgentController {
       take: 100,
     });
     const xml = this.agentService.buildRssXml(
-      'AI Hot Radar · 全部资讯',
-      '所有 AI 相关资讯（含关键词监控和 RSS 信源）',
+      'Hot Spider · 全部资讯',
+      '所有热点资讯（含关键词监控、多平台聚合和 RSS 信源）',
       items,
     );
     res.type('application/xml').send(xml);
@@ -78,10 +78,10 @@ export class AgentController {
       url: `${baseUrl}/digest?date=${d.date}`,
       summary: `${d.date} 的 AI 行业精选日报`,
       publishedAt: d.createdAt,
-      source: 'AI Hot Radar Daily',
+      source: 'Hot Spider Daily',
     }));
     const xml = this.agentService.buildRssXml(
-      'AI Hot Radar · AI 日报',
+      'Hot Spider · AI 日报',
       '每日 AI 行业精选资讯日报',
       items,
     );
@@ -93,14 +93,14 @@ export class AgentController {
   @Get('aihot-skill')
   getSkill() {
     return {
-      name: 'AI Hot Radar',
-      version: '1.0',
-      description: 'AI 热点雷达数据查询 - 精选 AI 行业资讯、每日日报、关键词搜索',
+      name: 'Hot Spider',
+      version: '1.1',
+      description: '多平台热点资讯查询 - 覆盖 Twitter/X、微博、抖音、小红书、知乎、快手、Bilibili、YouTube、Instagram、微信、HackerNews、Reddit 等信源的精选资讯、每日日报、关键词与来源搜索',
       endpoints: [
         {
           path: '/api/agent/curated',
           method: 'GET',
-          description: '获取精选 AI 资讯（经质量评分筛选）',
+          description: '获取精选资讯（经质量评分筛选）',
           params: { limit: '条数（默认20）', offset: '偏移（默认0）' },
         },
         {
@@ -112,8 +112,8 @@ export class AgentController {
         {
           path: '/api/agent/search',
           method: 'GET',
-          description: '按关键词搜索 AI 资讯',
-          params: { q: '搜索关键词', limit: '条数（默认20）' },
+          description: '按关键词和/或来源平台搜索资讯',
+          params: { q: '搜索关键词（可选）', source: '来源平台，如 twitter/weibo/youtube/instagram（可选）', limit: '条数（默认20）' },
         },
         {
           path: '/api/agent/stats',

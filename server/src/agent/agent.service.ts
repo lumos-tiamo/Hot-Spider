@@ -20,11 +20,12 @@ export class AgentService {
     return items.map(parseMedia);
   }
 
-  async search(q: string, limit = 20) {
+  async search(q: string, limit = 20, source?: string) {
     const keywords = q.split(/\s+/).filter((w) => w.length > 0).slice(0, 5);
-    const conditions = keywords.map((kw) => ({
+    const conditions: any[] = keywords.map((kw) => ({
       OR: [{ title: { contains: kw } }, { summary: { contains: kw } }],
     }));
+    if (source) conditions.push({ source });
     const items = await this.prisma.hotspot.findMany({
       where: { AND: conditions },
       orderBy: [{ qualityScore: 'desc' }, { createdAt: 'desc' }],
@@ -59,12 +60,13 @@ export class AgentService {
       <source>${escape(item.source)}</source>
     </item>`).join('');
 
+    const siteUrl = process.env.PUBLIC_URL || 'http://localhost:3000';
     return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
     <title>${escape(title)}</title>
     <description>${escape(description)}</description>
-    <link>https://github.com/zenitlab/ai-hot-radar</link>
+    <link>${escape(siteUrl)}</link>
     <language>zh-CN</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>${itemsXml}
   </channel>

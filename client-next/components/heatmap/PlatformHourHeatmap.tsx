@@ -35,7 +35,7 @@ export function PlatformHourHeatmap({ cells }: Props) {
 
     chartRef.current.setOption({
       backgroundColor: 'transparent',
-      grid: { top: 12, right: 16, bottom: 28, left: 90 },
+      grid: { top: 12, right: 16, bottom: 56, left: 90 },
       tooltip: {
         backgroundColor: isDark ? '#0d0d20' : '#fff',
         borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
@@ -45,32 +45,50 @@ export function PlatformHourHeatmap({ cells }: Props) {
       xAxis: {
         type: 'category',
         data: HOURS,
-        splitArea: { show: true },
+        splitArea: { show: false },
         axisLabel: { color: textColor, fontSize: 10, interval: 1 },
         axisLine: { lineStyle: { color: gridLineColor } },
+        axisTick: { show: false },
       },
       yAxis: {
         type: 'category',
         data: platforms.map(getSourceLabel),
-        splitArea: { show: true },
+        splitArea: { show: false },
         axisLabel: { color: textColor, fontSize: 11 },
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: gridLineColor } },
       },
+      // Plain gradient legend, not an interactive range-filter — calculable:true
+      // renders draggable handles that visually overlap the plot area below it.
       visualMap: {
         min: 0,
         max: maxCount,
-        calculable: true,
+        calculable: false,
         orient: 'horizontal',
         left: 'center',
-        bottom: -4,
-        textStyle: { color: textColor },
-        inRange: { color: isDark ? ['#131328', '#1e3a5f', '#3b82f6', '#60a5fa'] : ['#eff6ff', '#93c5fd', '#3b82f6', '#1d4ed8'] },
+        bottom: 4,
+        itemWidth: 12,
+        itemHeight: 120,
+        textStyle: { color: textColor, fontSize: 10 },
+        // On-brand "cool → hot" ramp (blue → cyan → amber), matching the
+        // sidebar's own accent gradient instead of a flat grayscale/blue scale.
+        inRange: {
+          color: isDark
+            ? ['#131328', '#1e3a8a', '#0ea5e9', '#22d3ee', '#fbbf24']
+            : ['#eff6ff', '#93c5fd', '#38bdf8', '#0ea5e9', '#f59e0b'],
+        },
       },
       series: [
         {
           type: 'heatmap',
           data,
           label: { show: false },
-          emphasis: { itemStyle: { shadowBlur: 8, shadowColor: 'rgba(59,130,246,0.5)' } },
+          itemStyle: {
+            borderRadius: 4,
+            borderColor: isDark ? '#0a0a16' : '#ffffff',
+            borderWidth: 3,
+          },
+          emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(14,165,233,0.6)' } },
         },
       ],
     });

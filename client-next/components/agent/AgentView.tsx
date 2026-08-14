@@ -2,7 +2,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import {
   Plug, Copy, Check, ExternalLink, Sparkles, Rss, Code2,
-  CalendarDays, Newspaper, LayoutList, Search, Zap, Terminal, BookOpen,
+  CalendarDays, Newspaper, LayoutList, Search, Zap, Terminal, BookOpen, Globe,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -30,7 +30,7 @@ const getRssFeeds = (baseUrl: string) => [
 const API_DOCS = [
   { method: 'GET', path: '/api/agent/curated', desc: '获取精选资讯 JSON 列表', params: 'limit, offset' },
   { method: 'GET', path: '/api/agent/digest',  desc: '获取指定日期的 AI 日报',  params: 'date (YYYY-MM-DD)' },
-  { method: 'GET', path: '/api/agent/search',  desc: '按关键词搜索资讯',         params: 'q, limit' },
+  { method: 'GET', path: '/api/agent/search',  desc: '按关键词和/或来源平台搜索资讯', params: 'q, source, limit' },
   { method: 'GET', path: '/api/agent/stats',   desc: '系统统计数据',             params: '—' },
   { method: 'GET', path: '/aihot-skill',       desc: 'Skill 描述 JSON',          params: '—' },
 ];
@@ -67,6 +67,14 @@ const SKILL_CAPABILITIES = [
     example: 'Claude 最近有什么新动态',
     accent: 'text-amber-400',
     bg: 'bg-amber-500/10',
+  },
+  {
+    icon: Globe,
+    title: '按平台查询',
+    desc: '覆盖 Twitter/X、微博、抖音、小红书、知乎、快手、Bilibili、YouTube、Instagram、微信公众号/视频号、HackerNews、Reddit 等 11+ 信源，可指定平台过滤',
+    example: '看看 Instagram 上最近有什么热点',
+    accent: 'text-rose-400',
+    bg: 'bg-rose-500/10',
   },
 ];
 
@@ -141,7 +149,8 @@ export function AgentView() {
           <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Agent 接入</h1>
         </div>
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-          把 Hot Spider 的「精选资讯」「AI 日报」「关键词搜索」能力，以 <span className="text-[var(--accent-blue)] dark:text-blue-400 font-medium">Skill</span>、
+          把 Hot Spider 覆盖 Twitter/X、微博、抖音、小红书、知乎、快手、Bilibili、YouTube、Instagram、微信、
+          HackerNews、Reddit 等 11+ 信源的「精选资讯」「AI 日报」「关键词/来源搜索」能力，以 <span className="text-[var(--accent-blue)] dark:text-blue-400 font-medium">Skill</span>、
           <span className="text-[var(--accent-emerald)] dark:text-emerald-400 font-medium"> RSS</span>、
           <span className="text-[var(--accent-amber)] dark:text-purple-400 font-medium"> API</span> 三种方式开放给外部消费 —
           无论是 Claude Code、Cursor、Feedly，还是企业 IM 机器人，都能一键接入。

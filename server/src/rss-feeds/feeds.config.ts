@@ -592,6 +592,18 @@ export const RSS_FEEDS: RssFeedConfig[] = [
     region: 'international',
     defaultCategory: 'community',
   },
+  // GitHub 每日热门开源项目 — no official GitHub trending API exists; github.hot
+  // mirrors github.com/trending and explicitly serves this as a public RSS feed
+  // (its robots.txt only disallows /api/, not /rss). No defaultCategory: items
+  // span ai/devtools/security/app/other, so per-item AI classification fits
+  // better than one fixed bucket.
+  {
+    name: 'GitHub Hot',
+    url: 'https://github.hot/rss',
+    category: 'github_hot',
+    tier: 'T1.5',
+    region: 'international',
+  },
   {
     name: 'V2EX 热帖',
     url: 'https://rsshub.rssforever.com/v2ex/topics/hot',

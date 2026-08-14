@@ -10,7 +10,7 @@ export class HotspotsController {
     return this.hotspotsService.findAll(query);
   }
 
-  // /stats and /heatmap must be declared before /:id
+  // /stats, /heatmap, /topics and /story must be declared before /:id
   @Get('stats')
   getStats() {
     return this.hotspotsService.getStats();
@@ -19,6 +19,16 @@ export class HotspotsController {
   @Get('heatmap')
   getHeatmap(@Query('range') range?: '7d' | '30d') {
     return this.hotspotsService.getHeatmap(range);
+  }
+
+  @Get('topics')
+  getTopics(@Query('days') days?: string) {
+    return this.hotspotsService.getTopics(days ? Number(days) : undefined);
+  }
+
+  @Get('story/:clusterKey')
+  getStory(@Param('clusterKey') clusterKey: string) {
+    return this.hotspotsService.getStory(clusterKey);
   }
 
   @Get(':id')
