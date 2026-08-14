@@ -8,7 +8,7 @@ import { XiaohongshuTikHubAdapter } from '../tikhub/adapters/xiaohongshu.tikhub.
 import { TiktokTikHubAdapter } from '../tikhub/adapters/tiktok.tikhub.adapter';
 import { WechatMpTikHubAdapter } from '../tikhub/adapters/wechat-mp.tikhub.adapter';
 import { WechatChannelsTikHubAdapter } from '../tikhub/adapters/wechat-channels.tikhub.adapter';
-import type { SearchResult } from '../types';
+import type { PagedSearchResult, SearchResult } from '../types';
 import type { SourceTier } from '../rss-feeds/feeds.config';
 import type { MonitoredAccount } from '@prisma/client';
 import { getAuthorityScore, resolveClusterKey, type ClusterClaim } from '../utils/authority';
@@ -22,6 +22,7 @@ export type MonitorablePlatform = (typeof MONITORABLE_PLATFORMS)[number];
 const MAX_AGE_HOURS = 2 * 24; // must match hotspot.scheduler.ts's freshness window
 const INGEST_CONCURRENCY = 15;
 const TIER: SourceTier = 'T2';
+const MAX_BACKFILL_PAGES = 20; // hard ceiling regardless of what the caller asks for — avoid a runaway paid-call loop
 
 /**
  * CRUD + ingestion for settings-managed account monitoring — the mechanism
@@ -110,6 +111,58 @@ export class MonitoredAccountsService {
     return this.ingestAccounts([account]);
   }
 
+  /**
+   * X-Spider's "历史回溯" — walks a platform's cursor-paginated post list
+   * page by page (fetchUserPostsPage), feeding each page through the same
+   * score/cluster/persist pipeline as the regular poll, but with the
+   * freshness gate off (this content is deliberately old) and notifications
+   * off (nobody wants a push for something that happened weeks ago). Stops
+   * at the platform's own "no more pages" signal or maxPages, whichever
+   * comes first — capped at MAX_BACKFILL_PAGES regardless of what's asked
+   * for, since each page is a paid TikHub call.
+   */
+  async backfillHistory(id: string, maxPages = 5): Promise<{ created: number; viralCount: number; pagesFetched: number }> {
+    const account = await this.prisma.monitoredAccount.findUnique({ where: { id } });
+    if (!account) throw new NotFoundException('monitored account not found');
+
+    const pageAdapterMap: Record<string, (handle: string, cursor?: string) => Promise<PagedSearchResult>> = {
+      twitter: (h, c) => this.twitterAdapter.fetchUserPostsPage(h, c),
+      instagram: (h, c) => this.instagramAdapter.fetchUserPostsPage(h, c),
+      xiaohongshu: (h, c) => this.xiaohongshuAdapter.fetchUserPostsPage(h, c),
+      tiktok: (h, c) => this.tiktokAdapter.fetchUserPostsPage(h, c),
+      wechat_mp: (h, c) => this.wechatMpAdapter.fetchUserPostsPage(h, c),
+      wechat_channels: (h, c) => this.wechatChannelsAdapter.fetchUserPostsPage(h, c),
+    };
+    const pageFn = pageAdapterMap[account.platform];
+    if (!pageFn) throw new BadRequestException(`unsupported platform: ${account.platform}`);
+
+    const pageLimit = Math.min(Math.max(1, maxPages), MAX_BACKFILL_PAGES);
+    let cursor: string | undefined;
+    let totalCreated = 0;
+    let totalViral = 0;
+    let pagesFetched = 0;
+
+    for (let i = 0; i < pageLimit; i++) {
+      const { items, nextCursor } = await pageFn(account.handle, cursor);
+      pagesFetched++;
+      if (items.length > 0) {
+        const { created, viralCount } = await this.ingestItems(
+          items.map((item) => ({ item, account })),
+          { skipFreshnessFilter: true, notify: false },
+        );
+        totalCreated += created;
+        totalViral += viralCount;
+      }
+      if (!nextCursor) break;
+      cursor = nextCursor;
+    }
+
+    this.logger.log(
+      `👤 Backfill done for ${account.platform}/${account.handle}: ${pagesFetched} page(s), ${totalCreated} new items`,
+    );
+    return { created: totalCreated, viralCount: totalViral, pagesFetched };
+  }
+
   /** Recent hotspots fetched from this account, for the panel's inline feed. */
   async getPosts(id: string, limit = 20) {
     const account = await this.prisma.monitoredAccount.findUnique({ where: { id } });
@@ -170,14 +223,16 @@ export class MonitoredAccountsService {
   /**
    * Shared by ingestAccounts() (regular polling — always fresh content) and
    * backfillHistory() (deliberately older content, so the freshness gate is
-   * skipped there). Everything past "here are some {item, account} pairs" —
-   * dedup, score, cluster, persist, notify, viral-flag — is identical
-   * regardless of which one produced the items.
+   * skipped there, and notify is off — nobody wants a push notification for
+   * something that happened weeks ago). Everything past "here are some
+   * {item, account} pairs" — dedup, score, cluster, persist, viral-flag — is
+   * identical regardless of which one produced the items.
    */
   private async ingestItems(
     allItems: Array<{ item: SearchResult; account: MonitoredAccount }>,
-    opts: { skipFreshnessFilter?: boolean } = {},
+    opts: { skipFreshnessFilter?: boolean; notify?: boolean } = {},
   ): Promise<{ created: number; viralCount: number }> {
+    const notify = opts.notify ?? true;
     // Freshness filter — tolerate a missing publishedAt (e.g. Instagram's get_user_posts
     // never returns one; same tolerance as Weibo trending items in hotspot.scheduler.ts).
     const fresh = opts.skipFreshnessFilter
@@ -279,7 +334,7 @@ export class MonitoredAccountsService {
             claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
           }
 
-          if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
+          if (notify && scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
             const notif = await this.prisma.notification.create({
               data: {
                 type: 'hotspot',

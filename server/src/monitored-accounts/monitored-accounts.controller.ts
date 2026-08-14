@@ -30,6 +30,11 @@ export class MonitoredAccountsController {
     return this.monitoredAccountsService.pollNow(id);
   }
 
+  @Post(':id/backfill')
+  backfillHistory(@Param('id') id: string, @Body() body: { maxPages?: number }) {
+    return this.monitoredAccountsService.backfillHistory(id, body?.maxPages);
+  }
+
   @Get(':id/posts')
   getPosts(@Param('id') id: string, @Query('limit') limit?: string) {
     return this.monitoredAccountsService.getPosts(id, limit ? Number(limit) : undefined);

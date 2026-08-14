@@ -252,6 +252,12 @@ export const monitoredAccountsApi = {
   pollNow: (id: string) =>
     request<{ created: number; viralCount: number }>(`/monitored-accounts/${id}/poll`, { method: 'POST' }),
 
+  backfillHistory: (id: string, maxPages?: number) =>
+    request<{ created: number; viralCount: number; pagesFetched: number }>(`/monitored-accounts/${id}/backfill`, {
+      method: 'POST',
+      body: JSON.stringify({ maxPages }),
+    }),
+
   getPosts: (id: string, limit?: number) =>
     request<RichHotspot[]>(`/monitored-accounts/${id}/posts${limit ? `?limit=${limit}` : ''}`),
 

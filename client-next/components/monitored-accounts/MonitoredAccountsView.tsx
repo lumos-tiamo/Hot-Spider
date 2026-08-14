@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Users, Loader2, Plus, Trash2, RefreshCw, Flame, ChevronDown, ChevronUp } from 'lucide-react';
+import { Users, Loader2, Plus, Trash2, RefreshCw, Flame, ChevronDown, ChevronUp, History } from 'lucide-react';
 import { monitoredAccountsApi, type MonitoredAccount } from '../../services/api';
 import type { Hotspot } from '../../types';
 import { getSourceIcon } from '../../lib/sourceMeta';
@@ -34,6 +34,8 @@ export function MonitoredAccountsView() {
 
   const [pollingId, setPollingId] = useState<string | null>(null);
   const [pollResult, setPollResult] = useState<{ id: string; created: number; viralCount: number } | null>(null);
+  const [backfillingId, setBackfillingId] = useState<string | null>(null);
+  const [backfillResult, setBackfillResult] = useState<{ id: string; created: number; viralCount: number; pagesFetched: number } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [posts, setPosts] = useState<Record<string, Hotspot[] | 'loading' | 'error'>>({});
   const [editingMultiplierId, setEditingMultiplierId] = useState<string | null>(null);
@@ -97,6 +99,20 @@ export function MonitoredAccountsView() {
     }
   }
 
+  async function backfillHistory(id: string) {
+    setBackfillingId(id);
+    setBackfillResult(null);
+    try {
+      const result = await monitoredAccountsApi.backfillHistory(id);
+      setBackfillResult({ id, ...result });
+      if (expandedId === id) await loadPosts(id);
+    } catch (err) {
+      setBackfillResult({ id, created: 0, viralCount: 0, pagesFetched: 0 });
+    } finally {
+      setBackfillingId(null);
+    }
+  }
+
   async function loadPosts(id: string) {
     setPosts((prev) => ({ ...prev, [id]: 'loading' }));
     try {
@@ -131,7 +147,7 @@ export function MonitoredAccountsView() {
           监控账号
         </h1>
         <p className="text-sm text-[var(--text-muted)] mt-1">
-          添加你自己关注的大V账号，只看这些账号的动态，不混入全网资讯。支持自定义爆帖倍率、立即轮询、查看该账号最近抓取到的内容。
+          添加你自己关注的大V账号，只看这些账号的动态，不混入全网资讯。支持自定义爆帖倍率、立即轮询、历史回溯、查看该账号最近抓取到的内容。
         </p>
       </div>
 
@@ -274,6 +290,19 @@ export function MonitoredAccountsView() {
                             </button>
                             <button
                               type="button"
+                              onClick={() => backfillHistory(account.id)}
+                              disabled={backfillingId === account.id}
+                              title="历史回溯（拉取该账号更早的历史动态）"
+                              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-purple-400 hover:bg-purple-400/10 transition-colors disabled:opacity-50"
+                            >
+                              {backfillingId === account.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <History className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
                               role="switch"
                               aria-checked={account.isActive}
                               onClick={() => toggleAccount(account)}
@@ -305,6 +334,16 @@ export function MonitoredAccountsView() {
                             {pollResult.created > 0
                               ? `本次新抓到 ${pollResult.created} 条${pollResult.viralCount > 0 ? `，${pollResult.viralCount} 条被标记为爆帖` : ''}`
                               : '本次没有新内容'}
+                          </p>
+                        )}
+
+                        {backfillResult?.id === account.id && (
+                          <p className="text-xs text-[var(--text-muted)] mt-1 ml-5">
+                            {backfillResult.pagesFetched === 0
+                              ? '历史回溯失败，请稍后重试'
+                              : backfillResult.created > 0
+                                ? `历史回溯了 ${backfillResult.pagesFetched} 页，新增 ${backfillResult.created} 条${backfillResult.viralCount > 0 ? `，${backfillResult.viralCount} 条被标记为爆帖` : ''}`
+                                : `历史回溯了 ${backfillResult.pagesFetched} 页，没有新内容（可能已经全部抓取过）`}
                           </p>
                         )}
 
