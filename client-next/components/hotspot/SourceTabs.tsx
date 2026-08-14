@@ -27,6 +27,7 @@ const SOURCES: { value: string; label: string }[] = [
   { value: 'wechat_channels', label: '微信视频号' },
   { value: 'hackernews', label: 'HackerNews' },
   { value: 'reddit', label: 'Reddit' },
+  { value: 'cocoloop', label: 'CocoLoop' },
 ];
 
 interface SourceTabsProps {

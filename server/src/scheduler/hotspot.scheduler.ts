@@ -15,6 +15,7 @@ import { BilibiliTikHubAdapter } from '../tikhub/adapters/bilibili.tikhub.adapte
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
+import { CocoLoopService } from '../services/cocoloop.service';
 import { EmailService } from '../services/email.service';
 import { ScoringService } from '../services/scoring.service';
 import { RssService } from '../services/rss.service';
@@ -96,6 +97,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly monitoredAccountsService: MonitoredAccountsService,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
+    private readonly cocoLoopService: CocoLoopService,
     private readonly emailService: EmailService,
     private readonly scoringService: ScoringService,
     private readonly rssService: RssService,
@@ -627,6 +629,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       this.xiaohongshuAdapter,
       this.zhihuAdapter,
       this.kuaishouAdapter,
+      this.cocoLoopService,
     ];
     const trendingResults = await Promise.allSettled(trendingAdapters.map(a => a.fetchTrending()));
 

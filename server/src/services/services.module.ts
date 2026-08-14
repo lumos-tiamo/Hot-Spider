@@ -6,9 +6,10 @@ import { EmailService } from './email.service';
 import { RssService } from './rss.service';
 import { ScoringService } from './scoring.service';
 import { RedditService } from './reddit.service';
+import { CocoLoopService } from './cocoloop.service';
 
 @Module({
-  providers: [AiService, SearchService, ChinaSearchService, EmailService, RssService, ScoringService, RedditService],
-  exports: [AiService, SearchService, ChinaSearchService, EmailService, RssService, ScoringService, RedditService],
+  providers: [AiService, SearchService, ChinaSearchService, EmailService, RssService, ScoringService, RedditService, CocoLoopService],
+  exports: [AiService, SearchService, ChinaSearchService, EmailService, RssService, ScoringService, RedditService, CocoLoopService],
 })
 export class ServicesModule {}

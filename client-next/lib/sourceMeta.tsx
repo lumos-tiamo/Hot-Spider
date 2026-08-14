@@ -1,4 +1,4 @@
-import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard, Youtube, Instagram, Video, Music2 } from 'lucide-react';
+import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard, Youtube, Instagram, Video, Music2, Puzzle } from 'lucide-react';
 
 /**
  * Source → icon / display-label helpers shared by the hotspot radar, curated
@@ -22,6 +22,7 @@ export function getSourceIcon(source: string, className = 'w-4 h-4') {
   if (source === 'instagram' || source.startsWith('instagram_')) return <Instagram className={className} />;
   if (source === 'wechat_mp' || source.startsWith('wechat_mp_')) return <MessageSquare className={className} />;
   if (source === 'wechat_channels' || source.startsWith('wechat_channels_')) return <Video className={className} />;
+  if (source === 'cocoloop') return <Puzzle className={className} />;
   return <Globe className={className} />;
 }
 
@@ -43,6 +44,7 @@ const SOURCE_LABELS: Record<string, string> = {
   wechat_mp: '微信公众号',
   wechat_channels: '微信视频号',
   tiktok: 'TikTok',
+  cocoloop: 'CocoLoop Skill 热榜',
 };
 
 const RSS_LABELS: Record<string, string> = {
