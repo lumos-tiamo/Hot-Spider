@@ -203,6 +203,33 @@ export const settingsApi = {
     }),
 };
 
+// Monitored accounts — settings-managed direct account polling for platforms
+// with no keyword-search API (Instagram account mode, WeChat 公众号/视频号).
+export interface MonitoredAccount {
+  id: string;
+  platform: string;
+  handle: string;
+  label: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export const monitoredAccountsApi = {
+  getAll: () => request<MonitoredAccount[]>('/monitored-accounts'),
+
+  create: (data: { platform: string; handle: string; label?: string }) =>
+    request<MonitoredAccount>('/monitored-accounts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  toggle: (id: string) =>
+    request<MonitoredAccount>(`/monitored-accounts/${id}/toggle`, { method: 'PATCH' }),
+
+  delete: (id: string) =>
+    request<void>(`/monitored-accounts/${id}`, { method: 'DELETE' }),
+};
+
 // Manual trigger
 export const triggerHotspotCheck = () =>
   request<{ message: string; isScanning: boolean; lastScanStartedAt?: string; lastScanFinishedAt?: string }>(

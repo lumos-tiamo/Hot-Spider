@@ -18,6 +18,10 @@ export const KNOWN_SETTINGS: Record<string, boolean> = {
   tikhub_platform_xiaohongshu_enabled: false,
   tikhub_platform_zhihu_enabled: false,
   tikhub_platform_kuaishou_enabled: false,
+  tikhub_platform_youtube_enabled: false,
+  tikhub_platform_instagram_enabled: false,
+  tikhub_platform_wechat_mp_enabled: false,
+  tikhub_platform_wechat_channels_enabled: false,
 };
 
 export interface SettingOut {

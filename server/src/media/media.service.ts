@@ -9,7 +9,13 @@ import axios from 'axios';
  * "douyinpic.com" also allows "p3-sign.douyinpic.com" — Douyin serves media
  * off numbered/dynamic CDN edge subdomains, unlike Twitter's two fixed hosts).
  */
-const ALLOWED_DOMAINS = ['pbs.twimg.com', 'video.twimg.com', 'douyinpic.com'];
+const ALLOWED_DOMAINS = [
+  'pbs.twimg.com', 'video.twimg.com', 'douyinpic.com',
+  'i.ytimg.com', // YouTube thumbnails
+  'cdninstagram.com', 'fbcdn.net', // Instagram media (scontent-*.cdninstagram.com / *.fbcdn.net edge hosts)
+  'mmbiz.qpic.cn', // WeChat MP article cover images
+  'wxapp.tc.qq.com', // WeChat Channels video/cover CDN
+];
 
 function isAllowedHost(hostname: string): boolean {
   return ALLOWED_DOMAINS.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));

@@ -7,6 +7,10 @@ import { DouyinTikHubAdapter } from './adapters/douyin.tikhub.adapter';
 import { XiaohongshuTikHubAdapter } from './adapters/xiaohongshu.tikhub.adapter';
 import { ZhihuTikHubAdapter } from './adapters/zhihu.tikhub.adapter';
 import { KuaishouTikHubAdapter } from './adapters/kuaishou.tikhub.adapter';
+import { YoutubeTikHubAdapter } from './adapters/youtube.tikhub.adapter';
+import { InstagramTikHubAdapter } from './adapters/instagram.tikhub.adapter';
+import { WechatMpTikHubAdapter } from './adapters/wechat-mp.tikhub.adapter';
+import { WechatChannelsTikHubAdapter } from './adapters/wechat-channels.tikhub.adapter';
 
 const ADAPTERS = [
   TwitterTikHubAdapter,
@@ -15,6 +19,10 @@ const ADAPTERS = [
   XiaohongshuTikHubAdapter,
   ZhihuTikHubAdapter,
   KuaishouTikHubAdapter,
+  YoutubeTikHubAdapter,
+  InstagramTikHubAdapter,
+  WechatMpTikHubAdapter,
+  WechatChannelsTikHubAdapter,
 ];
 
 @Module({

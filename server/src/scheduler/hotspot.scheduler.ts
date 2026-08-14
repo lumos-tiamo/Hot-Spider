@@ -9,6 +9,11 @@ import { DouyinTikHubAdapter } from '../tikhub/adapters/douyin.tikhub.adapter';
 import { XiaohongshuTikHubAdapter } from '../tikhub/adapters/xiaohongshu.tikhub.adapter';
 import { ZhihuTikHubAdapter } from '../tikhub/adapters/zhihu.tikhub.adapter';
 import { KuaishouTikHubAdapter } from '../tikhub/adapters/kuaishou.tikhub.adapter';
+import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter';
+import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
+import { WechatMpTikHubAdapter } from '../tikhub/adapters/wechat-mp.tikhub.adapter';
+import { WechatChannelsTikHubAdapter } from '../tikhub/adapters/wechat-channels.tikhub.adapter';
+import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
 import { EmailService } from '../services/email.service';
@@ -93,6 +98,11 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly xiaohongshuAdapter: XiaohongshuTikHubAdapter,
     private readonly zhihuAdapter: ZhihuTikHubAdapter,
     private readonly kuaishouAdapter: KuaishouTikHubAdapter,
+    private readonly youtubeAdapter: YoutubeTikHubAdapter,
+    private readonly instagramAdapter: InstagramTikHubAdapter,
+    private readonly wechatMpAdapter: WechatMpTikHubAdapter,
+    private readonly wechatChannelsAdapter: WechatChannelsTikHubAdapter,
+    private readonly monitoredAccountsService: MonitoredAccountsService,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
     private readonly emailService: EmailService,
@@ -166,6 +176,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
         this.processXAccounts(),
         this.processRedditSources(),
         this.processTikHubTrending(),
+        this.processMonitoredAccounts(),
       ]);
       this.emitProgress('sources_done');
 
@@ -643,6 +654,180 @@ export class HotspotScheduler implements OnApplicationBootstrap {
   }
 
   /**
+   * Poll settings-managed accounts directly — one adapter per platform,
+   * generalizing processXAccounts()'s static-config-array pattern to a
+   * DB-driven list (see monitored-accounts.service.ts) for platforms with no
+   * keyword-search API and no hardcoded account file: Instagram account mode,
+   * WeChat 公众号/视频号. New accounts take effect on the next round with no
+   * code change — just add them via the settings UI. No viral detection here
+   * (that's Twitter/X_ACCOUNTS-specific, see flagViralTweets) and no AI
+   * relevance gate (same "always score, no keyword to match against" shape as
+   * processXAccounts) — only the isCurated/qualityScore floor applies.
+   */
+  private async processMonitoredAccounts(): Promise<void> {
+    const accounts = await this.prisma.monitoredAccount.findMany({ where: { isActive: true } });
+    if (accounts.length === 0) return;
+    this.logger.log(`👤 Fetching ${accounts.length} monitored accounts (Instagram/WeChat)...`);
+
+    const adapterMap: Record<string, (handle: string) => Promise<SearchResult[]>> = {
+      instagram: h => this.instagramAdapter.fetchUserPosts(h),
+      wechat_mp: h => this.wechatMpAdapter.fetchUserPosts(h),
+      wechat_channels: h => this.wechatChannelsAdapter.fetchUserPosts(h),
+    };
+
+    type Account = { platform: string; handle: string };
+    type Item = { item: SearchResult; account: Account };
+
+    const settled = await Promise.allSettled(
+      accounts.map(async (acc): Promise<Item[]> => {
+        const fn = adapterMap[acc.platform];
+        if (!fn) return [];
+        const items = await fn(acc.handle);
+        return items.map(item => ({ item, account: acc }));
+      }),
+    );
+
+    const allItems: Item[] = [];
+    for (const r of settled) {
+      if (r.status === 'fulfilled') allItems.push(...r.value);
+    }
+
+    if (allItems.length === 0) {
+      this.logger.log('👤 No items fetched from monitored accounts (none configured active, or all requests failed)');
+      return;
+    }
+
+    // Freshness filter — tolerate a missing publishedAt (e.g. Instagram's get_user_posts
+    // never returns one; same tolerance as Weibo trending items in filterByFreshness).
+    const fresh = allItems.filter(it => {
+      if (!it.item.publishedAt) return true;
+      return it.item.publishedAt >= new Date(Date.now() - MAX_AGE_HOURS * 3600 * 1000);
+    });
+
+    const sourceFor = (acc: Account) => `${acc.platform}_${acc.handle.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const sources = fresh.map(it => sourceFor(it.account));
+    const existingPairs = new Set(
+      (await this.prisma.hotspot.findMany({
+        where: { url: { in: fresh.map(it => it.item.url) } },
+        select: { url: true, source: true },
+      })).map(h => `${h.url}|${h.source}`),
+    );
+    const newItems = fresh.filter((_, idx) => !existingPairs.has(`${fresh[idx].item.url}|${sources[idx]}`));
+    this.logger.log(`👤 ${newItems.length} new items to score (${fresh.length - newItems.length} already exist)`);
+    if (newItems.length === 0) return;
+
+    let created = 0;
+    const CONCURRENCY = 15;
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const tier: SourceTier = 'T2';
+
+    const existingMains = await this.prisma.hotspot.findMany({
+      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
+      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
+    });
+    const claimedClusters = new Map<string, ClusterClaim>();
+    for (const m of existingMains) {
+      if (!m.clusterKey) continue;
+      claimedClusters.set(m.clusterKey, {
+        hotspotId: m.id,
+        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
+        tokens: tokenizeTitle(m.title),
+      });
+    }
+
+    for (let i = 0; i < newItems.length; i += CONCURRENCY) {
+      const slice = newItems.slice(i, i + CONCURRENCY);
+      const sliceSources = slice.map(it => sourceFor(it.account));
+
+      const scorings = await Promise.all(
+        slice.map(it => this.scoringService.score(it.item.title, it.item.content, tier, undefined, it.item.publishedAt)),
+      );
+
+      const clusterTokens = slice.map(it => tokenizeTitle(it.item.title));
+      const keys = slice.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
+
+      const authorities = slice.map((_, idx) => getAuthorityScore(sliceSources[idx], tier));
+      const mainIdx = new Map<string, number>();
+      const demotions: string[] = [];
+      for (let j = 0; j < slice.length; j++) {
+        const sc = scorings[j];
+        if (!sc.isCurated && sc.qualityScore < 60) continue;
+        const auth = authorities[j];
+        const existing = claimedClusters.get(keys[j]);
+        const winnerIdx = mainIdx.get(keys[j]);
+        const winnerAuth = winnerIdx !== undefined ? authorities[winnerIdx] : -Infinity;
+        const bestPriorAuth = Math.max(existing?.authority ?? -Infinity, winnerAuth);
+        if (auth > bestPriorAuth) {
+          mainIdx.set(keys[j], j);
+          if (existing?.hotspotId && auth > existing.authority) demotions.push(existing.hotspotId);
+        }
+      }
+
+      const results = await Promise.allSettled(
+        slice.map(async (it, idx) => {
+          const scoring = scorings[idx];
+          if (!scoring.isCurated && scoring.qualityScore < 60) return null;
+          const source = sliceSources[idx];
+          const isClusterMain = mainIdx.get(keys[idx]) === idx;
+
+          const hotspot = await this.prisma.hotspot.create({
+            data: {
+              title: it.item.title, content: it.item.content, url: it.item.url,
+              source, sourceId: it.item.sourceId || null,
+              sourceTier: tier,
+              category: scoring.category, region: scoring.region,
+              qualityScore: scoring.qualityScore, isCurated: scoring.isCurated,
+              tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
+              clusterKey: keys[idx], isClusterMain,
+              importance: scoring.importance, summary: scoring.summary || null,
+              isReal: true, relevance: Math.round(scoring.qualityScore),
+              publishedAt: it.item.publishedAt || null,
+              viewCount: it.item.viewCount || null, likeCount: it.item.likeCount || null,
+              commentCount: it.item.commentCount || null, favoritesCount: it.item.favoritesCount || null,
+              media: it.item.media ? JSON.stringify(it.item.media) : null,
+              authorName: it.item.author?.name || null, authorUsername: it.item.author?.username || null,
+              authorAvatar: it.item.author?.avatar || null, authorFollowers: it.item.author?.followers || null,
+              authorVerified: it.item.author?.verified ?? null,
+              keywordId: null,
+            },
+          });
+
+          if (isClusterMain) {
+            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
+          }
+
+          if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
+            const notif = await this.prisma.notification.create({
+              data: {
+                type: 'hotspot',
+                title: `👤 ${it.account.platform}: ${it.item.title.slice(0, 50)}`,
+                content: scoring.summary || it.item.title,
+                hotspotId: hotspot.id,
+              },
+            });
+            this.gateway.server.emit('notification', {
+              type: 'hotspot', title: notif.title, content: notif.content,
+              hotspotId: hotspot.id, importance: scoring.importance,
+            });
+          }
+          return hotspot;
+        }),
+      );
+      created += results.filter(r => r.status === 'fulfilled' && r.value).length;
+
+      const uniqueDemotions = [...new Set(demotions)];
+      if (uniqueDemotions.length > 0) {
+        await this.prisma.hotspot.updateMany({
+          where: { id: { in: uniqueDemotions } },
+          data: { isClusterMain: false },
+        });
+      }
+    }
+
+    this.logger.log(`👤 Monitored accounts done: ${created} new items`);
+  }
+
+  /**
    * Poll platform-wide trending/hot-list feeds — no keyword needed, currently
    * Weibo hot search + Douyin billboard (each individually toggleable/disabled
    * via TikHubConfigService, in which case its adapter just returns []).
@@ -767,15 +952,17 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       const accountResult = await this.chinaSearchService.detectAndFetchAccount(keyword.text);
       const expandedKeywords = await this.aiService.expandKeyword(keyword.text);
 
-      const [twitterR, bingR, hnR, biliR] = await Promise.allSettled([
+      const [twitterR, bingR, hnR, biliR, youtubeR, instagramR] = await Promise.allSettled([
         this.twitterAdapter.searchByKeyword(keyword.text),
         this.searchService.searchBing(keyword.text),
         this.searchService.searchHackerNews(keyword.text),
         this.chinaSearchService.searchBilibili(keyword.text),
+        this.youtubeAdapter.searchByKeyword(keyword.text),
+        this.instagramAdapter.searchByKeyword(keyword.text),
       ]);
 
       const allResults: SearchResult[] = [...accountResult.results];
-      for (const r of [twitterR, bingR, hnR, biliR]) {
+      for (const r of [twitterR, bingR, hnR, biliR, youtubeR, instagramR]) {
         if (r.status === 'fulfilled') allResults.push(...r.value);
       }
 

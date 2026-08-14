@@ -155,4 +155,52 @@ export class TikHubClient {
       throw err;
     }
   }
+
+  /**
+   * POST a TikHub endpoint (some platforms — currently WeChat MP/Channels —
+   * take a JSON request body instead of query params) and return the same
+   * unwrapped `data` field as get(). Shares the same auth/circuit-breaker/
+   * disabled-platform/rate-limit/retry/stats machinery.
+   */
+  async post<T>(
+    path: string,
+    body: Record<string, unknown>,
+    platform: string,
+    retryOpts: RetryOptions = {},
+  ): Promise<T> {
+    if (this.isPlatformInCooldown(platform)) {
+      throw new TikHubCircuitOpenError(platform);
+    }
+
+    if (!(await this.config.isPlatformEnabled(platform))) {
+      throw new TikHubPlatformDisabledError(platform);
+    }
+
+    const apiKey = await this.config.getApiKey();
+    if (!apiKey) {
+      throw new Error('TIKHUB_API_KEY is not configured');
+    }
+
+    const stats = this.statsFor(platform);
+    stats.calls++;
+
+    try {
+      const response = await withRetry(
+        async () => {
+          await this.limiter.acquire();
+          return axios.post(`${TIKHUB_BASE_URL}${path}`, body, {
+            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            timeout: 15000,
+          });
+        },
+        { label: `tikhub:${platform}`, ...retryOpts },
+      );
+      this.consecutiveFailures.set(platform, 0);
+      return response.data.data as T;
+    } catch (err) {
+      stats.errors++;
+      this.recordFailure(platform);
+      throw err;
+    }
+  }
 }

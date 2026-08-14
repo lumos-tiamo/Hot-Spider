@@ -39,6 +39,8 @@ const SOURCE_OPTIONS = [
   { value: 'xiaohongshu', label: '小红书热榜' },
   { value: 'zhihu', label: '知乎热榜' },
   { value: 'kuaishou', label: '快手热榜' },
+  { value: 'youtube', label: 'YouTube (搜索)' },
+  { value: 'instagram', label: 'Instagram (搜索)' },
   // Official AI labs (T1)
   { value: 'rss_openai', label: 'OpenAI Blog' },
   { value: 'rss_anthropic', label: 'Anthropic' },

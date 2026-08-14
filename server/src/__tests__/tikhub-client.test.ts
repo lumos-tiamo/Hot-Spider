@@ -5,6 +5,7 @@ import type { TikHubConfigService } from '../tikhub/tikhub-config.service';
 
 vi.mock('axios');
 const mockedGet = vi.mocked(axios.get);
+const mockedPost = vi.mocked(axios.post);
 
 function fakeConfig(opts: { apiKey?: string | null; platformsEnabled?: Record<string, boolean> } = {}): TikHubConfigService {
   const apiKey = 'apiKey' in opts ? opts.apiKey : 'test-key-123';
@@ -127,5 +128,37 @@ describe('TikHubClient', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('TikHubClient.post', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('POSTs a JSON body with bearer auth and unwraps the ResponseModel envelope', async () => {
+    mockedPost.mockResolvedValue({
+      data: { code: 200, message: 'ok', data: { articles: [{ id: '1' }] } },
+    });
+
+    const client = new TikHubClient(fakeConfig());
+    const result = await client.post<{ articles: unknown[] }>(
+      '/api/v1/wechat_mp/v2/fetch_account_articles',
+      { username: 'gh_abc', raw: false },
+      'wechat_mp',
+    );
+
+    expect(result).toEqual({ articles: [{ id: '1' }] });
+    expect(mockedPost).toHaveBeenCalledWith(
+      'https://api.tikhub.io/api/v1/wechat_mp/v2/fetch_account_articles',
+      { username: 'gh_abc', raw: false },
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer test-key-123' }),
+      }),
+    );
+  });
+
+  it('shares circuit breaker / disabled-platform / missing-key checks with get()', async () => {
+    const client = new TikHubClient(fakeConfig({ apiKey: null }));
+    await expect(client.post('/x', {}, 'wechat_mp')).rejects.toThrow(/TIKHUB_API_KEY/);
+    expect(mockedPost).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ import { ChatModule } from './chat/chat.module';
 import { AgentModule } from './agent/agent.module';
 import { EntitiesModule } from './entities/entities.module';
 import { MediaModule } from './media/media.module';
+import { MonitoredAccountsModule } from './monitored-accounts/monitored-accounts.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { MediaModule } from './media/media.module';
     AgentModule,
     EntitiesModule,
     MediaModule,
+    MonitoredAccountsModule,
   ],
   controllers: [AppController],
 })

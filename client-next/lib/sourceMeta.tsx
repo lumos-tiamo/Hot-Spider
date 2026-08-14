@@ -1,4 +1,4 @@
-import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard } from 'lucide-react';
+import { Twitter, Globe, Eye, Activity, Search, Zap, MessageSquare, Flame, BookHeart, GraduationCap, Clapperboard, Youtube, Instagram, Video } from 'lucide-react';
 
 /**
  * Source → icon / display-label helpers shared by the hotspot radar, curated
@@ -17,6 +17,10 @@ export function getSourceIcon(source: string, className = 'w-4 h-4') {
   if (source === 'sogou') return <Search className={className} />;
   if (source === 'hackernews') return <Zap className={className} />;
   if (source.startsWith('reddit_')) return <MessageSquare className={className} />;
+  if (source === 'youtube') return <Youtube className={className} />;
+  if (source === 'instagram' || source.startsWith('instagram_')) return <Instagram className={className} />;
+  if (source === 'wechat_mp' || source.startsWith('wechat_mp_')) return <MessageSquare className={className} />;
+  if (source === 'wechat_channels' || source.startsWith('wechat_channels_')) return <Video className={className} />;
   return <Globe className={className} />;
 }
 
@@ -33,6 +37,10 @@ const SOURCE_LABELS: Record<string, string> = {
   kuaishou: '快手热榜',
   hackernews: 'HackerNews',
   duckduckgo: 'DuckDuckGo',
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  wechat_mp: '微信公众号',
+  wechat_channels: '微信视频号',
 };
 
 const RSS_LABELS: Record<string, string> = {
@@ -96,5 +104,8 @@ export function getSourceLabel(source: string): string {
     const sub = source.slice(7);
     return REDDIT_LABELS[sub] ?? `r/${sub}`;
   }
+  if (source.startsWith('instagram_')) return '@' + source.slice(10);
+  if (source.startsWith('wechat_mp_')) return `微信公众号 (${source.slice(10)})`;
+  if (source.startsWith('wechat_channels_')) return `微信视频号 (${source.slice(16)})`;
   return source;
 }
