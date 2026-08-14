@@ -13,12 +13,12 @@ import { NextResponse } from 'next/server';
 export async function GET() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://aihotradar.com';
 
-  const content = `# AI.txt for AI Hot Radar
+  const content = `# AI.txt for Hot Spider
 # https://aihotradar.com/ai.txt
 # Version: 1.0
 
 # About
-Site-Name: AI Hot Radar
+Site-Name: Hot Spider
 Site-URL: ${siteUrl}
 Description: 实时聚合 20+ AI 信息源（Twitter、HackerNews、arXiv、官方博客等），通过 AI 双阶段评分筛选高质量资讯，每日自动生成 AI 行业日报。
 Language: zh-CN
@@ -53,7 +53,7 @@ Update-Frequency: every 10 minutes (hotspot), daily at 08:00 Beijing (digest)
 Historical-Data: 30 days retention
 
 # Citation Preference
-Citation-Format: "AI Hot Radar - [Article Title], ${siteUrl}/hotspot"
+Citation-Format: "Hot Spider - [Article Title], ${siteUrl}/hotspot"
 Attribution-Required: yes
 
 # Additional Context

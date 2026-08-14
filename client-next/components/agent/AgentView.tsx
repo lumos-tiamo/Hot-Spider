@@ -141,7 +141,7 @@ export function AgentView() {
           <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Agent 接入</h1>
         </div>
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-          把 AI Hot Radar 的「精选资讯」「AI 日报」「关键词搜索」能力，以 <span className="text-[var(--accent-blue)] dark:text-blue-400 font-medium">Skill</span>、
+          把 Hot Spider 的「精选资讯」「AI 日报」「关键词搜索」能力，以 <span className="text-[var(--accent-blue)] dark:text-blue-400 font-medium">Skill</span>、
           <span className="text-[var(--accent-emerald)] dark:text-emerald-400 font-medium"> RSS</span>、
           <span className="text-[var(--accent-amber)] dark:text-purple-400 font-medium"> API</span> 三种方式开放给外部消费 —
           无论是 Claude Code、Cursor、Feedly，还是企业 IM 机器人，都能一键接入。

@@ -63,23 +63,31 @@ interface SidebarProps {
  * to any size. The sweep arc rotates continuously via Tailwind's spin utility
  * with a custom slow duration.
  */
+/**
+ * Original geometric spider mark — NOT Spider-Man (Marvel/Sony's copyrighted
+ * character and suit design), which we can't legally reproduce in a shipped
+ * product. An abstract 8-legged glyph doubles as a fitting icon on its own
+ * merits: this app is literally a "spider" (web crawler) pulling in hot
+ * content from Twitter/Instagram/YouTube/WeChat/etc.
+ */
 function BrandMark() {
   return (
     <span className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-linear-to-br from-[var(--accent-blue)] to-[var(--accent-amber)] dark:from-blue-500 dark:to-purple-600 shadow-lg shadow-[var(--accent-blue)]/25">
       <svg viewBox="0 0 32 32" className="w-6 h-6">
-        {/* concentric range rings */}
-        <circle cx="16" cy="16" r="12" fill="none" stroke="white" strokeWidth="1" opacity="0.35" />
-        <circle cx="16" cy="16" r="8" fill="none" stroke="white" strokeWidth="1" opacity="0.45" />
-        <circle cx="16" cy="16" r="4" fill="none" stroke="white" strokeWidth="1" opacity="0.55" />
-        {/* crosshair */}
-        <line x1="16" y1="3" x2="16" y2="29" stroke="white" strokeWidth="0.6" opacity="0.25" />
-        <line x1="3" y1="16" x2="29" y2="16" stroke="white" strokeWidth="0.6" opacity="0.25" />
-        {/* rotating sweep */}
-        <g style={{ transformOrigin: "16px 16px", animation: "radar-spin 4s linear infinite" }}>
-          <path d="M 16 16 L 16 4 A 12 12 0 0 1 26.4 22 Z" fill="white" opacity="0.55" />
+        {/* legs — 4 per side, each a single bent stroke fanning outward */}
+        <g stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.9">
+          <path d="M12,11 L4,6 L1,9" />
+          <path d="M11,14 L3,12 L0,16" />
+          <path d="M11,18 L3,20 L1,25" />
+          <path d="M12,21 L5,26 L3,30" />
+          <path d="M20,11 L28,6 L31,9" />
+          <path d="M21,14 L29,12 L32,16" />
+          <path d="M21,18 L29,20 L31,25" />
+          <path d="M20,21 L27,26 L29,30" />
         </g>
-        {/* center dot */}
-        <circle cx="16" cy="16" r="1.6" fill="white" />
+        {/* body: cephalothorax + abdomen */}
+        <ellipse cx="16" cy="12" rx="3.2" ry="3" fill="white" />
+        <ellipse cx="16" cy="20.5" rx="5.5" ry="6.5" fill="white" />
       </svg>
       {/* faint pulse ring */}
       <span className="absolute inset-0 rounded-xl ring-2 ring-[var(--accent-blue)]/30 animate-pulse" />
@@ -109,7 +117,7 @@ export function Sidebar({ unreadCount, onNavigate }: SidebarProps) {
           <BrandMark />
           <div className="flex flex-col leading-tight">
             <span className="text-[15px] font-bold tracking-wide bg-linear-to-r from-[var(--accent-blue)] via-[var(--accent-cyan)] to-[var(--accent-amber)] dark:from-blue-400 dark:via-cyan-400 dark:to-purple-400 bg-clip-text text-transparent">
-              AI&nbsp;RADAR
+              HOT&nbsp;SPIDER
             </span>
             <span className="text-[10px] text-[var(--text-muted)] tracking-wider uppercase">
               Hot · Curated · Daily

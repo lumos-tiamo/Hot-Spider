@@ -107,15 +107,25 @@ export class HotspotsService {
       // score=0 = explicitly not AI-related. All three are noise — only show score ≥ 60.
       qualityScore: { gte: 60 },
     };
+    // where.AND collects independent OR-groups (source-prefix match, full-text search)
+    // that can't share a single top-level where.OR without clobbering each other.
+    const andConditions: any[] = [];
+
     // Show only the cluster main so the same event doesn't appear as multiple cards.
     // Exception: when filtering by a specific source, dropping that source's non-main
     // cards would make whole events vanish from the source view — so skip the filter.
     if (!source) where.isClusterMain = true;
     if (source) {
-      // 'reddit' is a prefix group — match all reddit_* sources (reddit_machinelearning etc.)
-      // Same pattern applies to future prefix groups (rss, twitter_).
-      if (source === 'reddit') {
-        where.source = { startsWith: 'reddit_' };
+      // These platforms have both a bare keyword-search source ('twitter', 'instagram')
+      // and a per-account-monitored source ('twitter_openai', 'instagram_nasa', ...) —
+      // viewing "by source" should show both, not just whichever mode happened to
+      // produce a given item. wechat_mp/wechat_channels are account-monitoring-only
+      // (no bare row is ever created) and reddit is prefix-only — included here too
+      // since the bare-match half of the OR is simply never hit for those, which is
+      // harmless and keeps this one rule uniform instead of three near-duplicates.
+      const PREFIX_GROUP_SOURCES = new Set(['twitter', 'instagram', 'wechat_mp', 'wechat_channels', 'reddit']);
+      if (PREFIX_GROUP_SOURCES.has(source)) {
+        andConditions.push({ OR: [{ source }, { source: { startsWith: `${source}_` } }] });
       } else {
         where.source = source;
       }
@@ -127,12 +137,15 @@ export class HotspotsService {
     if (region) where.region = region;
     if (search?.trim()) {
       // SQLite LIKE is case-insensitive for ASCII; no mode:'insensitive' needed
-      where.OR = [
-        { title:   { contains: search.trim() } },
-        { summary: { contains: search.trim() } },
-        { content: { contains: search.trim() } },
-      ];
+      andConditions.push({
+        OR: [
+          { title:   { contains: search.trim() } },
+          { summary: { contains: search.trim() } },
+          { content: { contains: search.trim() } },
+        ],
+      });
     }
+    if (andConditions.length > 0) where.AND = andConditions;
 
     if (timeRange) {
       const now = new Date();

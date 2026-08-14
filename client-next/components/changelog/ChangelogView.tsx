@@ -659,7 +659,7 @@ export function ChangelogView() {
         </h1>
       </div>
       <p className="text-xs text-[var(--text-muted)] mb-6">
-        AI Hot Radar 的产品迭代记录，按时间顺序倒排
+        Hot Spider 的产品迭代记录，按时间顺序倒排
       </p>
 
       <div className="relative">

@@ -27,7 +27,7 @@ export default async function HotspotPage() {
       description: item.summary,
     })),
     {
-      name: 'AI 热点雷达',
+      name: '热点雷达',
       description: '实时聚合国内外 AI 资讯，含跨源热度与关键词命中标记',
     },
   );

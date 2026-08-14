@@ -80,7 +80,7 @@ export function AboutView() {
       {/* ── Hero ────────────────────────────────────────────── */}
       <header className="mb-10">
         <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight mb-3">
-          关于 AI Hot Radar
+          关于 Hot Spider
         </h1>
         <p className="text-[15px] text-[var(--text-secondary)] leading-[1.8]">
           这是我自己用的 AI 资讯聚合工具。每天的 AI
@@ -91,7 +91,7 @@ export function AboutView() {
           <strong className="text-[var(--text-primary)]"> 总结</strong>。
         </p>
         <p className="text-[15px] text-[var(--text-secondary)] leading-[1.8] mt-3">
-          于是有了 AI Hot Radar—— 它每 10 分钟从 20+ 信息源抓取最新资讯，通过两阶段 AI
+          于是有了 Hot Spider—— 它每 10 分钟从 20+ 信息源抓取最新资讯，通过两阶段 AI
           评分（短 prompt 预筛 + 完整 5 维评分）
           筛掉噪音，最后沉淀到「精选」「热点雷达」「AI 日报」三个视图里。
           如果它对你也有用，欢迎用起来。

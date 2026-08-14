@@ -31,8 +31,8 @@ export function generateOrganizationSchema(): JsonLd {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: 'AI Hot Radar',
-    alternateName: 'AI 热点雷达',
+    name: 'Hot Spider',
+    alternateName: '热点雷达',
     url: SITE_URL,
     logo: `${SITE_URL}/og-image.png`,
     description: '实时聚合 20+ AI 信息源，AI 双阶段评分识别真伪，自动生成每日日报',
@@ -56,7 +56,7 @@ export function generateWebSiteSchema(): JsonLd {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'AI Hot Radar',
+    name: 'Hot Spider',
     url: SITE_URL,
     description: '实时聚合 AI 资讯，AI 评分精选，自动生成每日日报',
     inLanguage: 'zh-CN',
@@ -85,11 +85,11 @@ export function generateDigestSchema(date: string, sections: string[]) {
     dateModified: `${date}T08:00:00+08:00`,
     author: {
       '@type': 'Organization',
-      name: 'AI Hot Radar',
+      name: 'Hot Spider',
     },
     publisher: {
       '@type': 'Organization',
-      name: 'AI Hot Radar',
+      name: 'Hot Spider',
       logo: {
         '@type': 'ImageObject',
         url: `${SITE_URL}/og-image.png`,

@@ -50,8 +50,8 @@ export async function generateMetadata({
   return {
     title,
     description,
-    openGraph: { title: `${title} | AI Hot Radar`, description, type: 'article' },
-    twitter: { title: `${title} | AI Hot Radar`, description },
+    openGraph: { title: `${title} | Hot Spider`, description, type: 'article' },
+    twitter: { title: `${title} | Hot Spider`, description },
     alternates: { canonical: `/digest/${date}` },
   };
 }

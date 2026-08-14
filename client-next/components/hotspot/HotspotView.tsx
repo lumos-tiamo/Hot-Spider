@@ -27,6 +27,7 @@ import FilterSortBar, {
 } from "../FilterSortBar";
 import { HotspotCard } from "./HotspotCard";
 import { HotspotTabs } from "./HotspotTabs";
+import { SourceTabs } from "./SourceTabs";
 import { BackToTop } from "../common/BackToTop";
 import { PageLoader } from "../common/Loader";
 import { EmptyState } from "../common/EmptyState";
@@ -304,13 +305,24 @@ export function HotspotView({
         </p>
       )}
 
-      {/* Tabs + Search row — stacked on mobile, side-by-side on lg+ */}
+      {/* Category tabs */}
+      <div className="mb-2">
+        <HotspotTabs
+          activeTab={activeTab}
+          onChange={(tab) => {
+            setActiveTab(tab);
+            setCurrentPage(1);
+          }}
+        />
+      </div>
+
+      {/* Source tabs + Search row — stacked on mobile, side-by-side on lg+ */}
       <div className="flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 mb-4">
         <div className="flex-1 min-w-0">
-          <HotspotTabs
-            activeTab={activeTab}
-            onChange={(tab) => {
-              setActiveTab(tab);
+          <SourceTabs
+            activeSource={filters.source}
+            onChange={(source) => {
+              setFilters((prev) => ({ ...prev, source }));
               setCurrentPage(1);
             }}
           />
