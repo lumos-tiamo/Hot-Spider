@@ -26,10 +26,17 @@ import { onNotification } from '../../services/socket';
  * critter) are the two packages with no identifiable real-world IP — their
  * descriptions and art don't reference any named character, franchise, or
  * real person. Their sprite sheets (auto-sliced into idle/wave/excited frame
- * sequences under public/mascot/<id>/) are used here as the "角色皮肤" pet
- * skins, animated with a small state machine: idle loops continuously, a
- * click plays the wave reaction once, and an incoming site notification
- * (see services/socket.ts::onNotification) plays the excited reaction once.
+ * sequences under public/mascot/<id>/) are used here as "角色皮肤" pet skins,
+ * animated with a small state machine: idle loops continuously, a click plays
+ * the wave reaction once, and an incoming site notification (see
+ * services/socket.ts::onNotification) plays the excited reaction once.
+ *
+ * VECTOR_SKINS (Ember, Pulse) are hand-drawn original characters — not
+ * redraws of any of the declined franchise characters, just simple on-brand
+ * shapes (a flame droplet, a round antenna'd blob) in the same spirit as the
+ * gradient spider glyph below. Same reaction state machine as the sprite
+ * pets, but animated via transform (rotate/scale/y) since there are no frame
+ * images to cycle through.
  */
 interface GradientSkin {
   id: string;
@@ -48,7 +55,15 @@ interface SpritePetSkin {
   frames: Record<PetReaction, string[]>;
 }
 
-type Skin = GradientSkin | SpritePetSkin;
+interface VectorSkin {
+  id: string;
+  kind: 'vector';
+  label: string;
+  from: string;
+  to: string;
+}
+
+type Skin = GradientSkin | SpritePetSkin | VectorSkin;
 type StoredSkinRef = { id: string; kind: Skin['kind'] };
 
 function frameUrls(pet: string, state: PetReaction, count: number): string[] {
@@ -87,6 +102,11 @@ const PET_SKINS: SpritePetSkin[] = [
   },
 ];
 
+const VECTOR_SKINS: VectorSkin[] = [
+  { id: 'ember', kind: 'vector', label: '焰灵', from: '#f97316', to: '#ef4444' },
+  { id: 'pulse', kind: 'vector', label: '波波', from: '#06b6d4', to: '#3b82f6' },
+];
+
 const DEFAULT_SKIN: Skin = GRADIENT_SKINS[0];
 const STORAGE_KEY = 'hotspider-companion-skin';
 
@@ -99,9 +119,14 @@ const TIPS = [
   '点我可以换个皮肤~',
 ];
 
+function isAnimatedSkin(skin: Skin): skin is SpritePetSkin | VectorSkin {
+  return skin.kind === 'sprite' || skin.kind === 'vector';
+}
+
 function findSkin(ref: StoredSkinRef | null): Skin | null {
   if (!ref) return null;
   if (ref.kind === 'sprite') return PET_SKINS.find((s) => s.id === ref.id) ?? null;
+  if (ref.kind === 'vector') return VECTOR_SKINS.find((s) => s.id === ref.id) ?? null;
   if (ref.kind === 'gradient') return GRADIENT_SKINS.find((s) => s.id === ref.id) ?? null;
   return null;
 }
@@ -122,6 +147,41 @@ function readStoredSkin(): Skin {
     return DEFAULT_SKIN;
   }
 }
+
+/** Hand-drawn original characters — see the file-level comment for why these exist. */
+function VectorArt({ id, className = 'w-8 h-8' }: { id: string; className?: string }) {
+  if (id === 'ember') {
+    return (
+      <svg viewBox="0 0 32 32" className={className}>
+        <path d="M16,4 C20.5,9.5 25,14.5 25,20.5 C25,26 21,30 16,30 C11,30 7,26 7,20.5 C7,14.5 11.5,9.5 16,4 Z" fill="white" opacity="0.95" />
+        <path d="M16,11 C18,14 20,16.5 20,19.5 C20,22.5 18.2,25 16,25 C13.8,25 12,22.5 12,19.5 C12,16.5 14,14 16,11 Z" fill="currentColor" opacity="0.85" />
+        <circle cx="13.2" cy="20.5" r="1.4" fill="#0b0d12" />
+        <circle cx="18.8" cy="20.5" r="1.4" fill="#0b0d12" />
+        <path d="M13.5,23.2 Q16,25 18.5,23.2" stroke="#0b0d12" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" className={className}>
+      <circle cx="16" cy="20" r="8.5" fill="white" opacity="0.95" />
+      <circle cx="16" cy="12" r="5.5" fill="white" opacity="0.95" />
+      <path d="M12.5,8 Q9,5 5.5,6" stroke="white" strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.9" />
+      <path d="M11.5,9.5 Q7.5,7.5 4.5,9" stroke="white" strokeWidth="1.3" fill="none" strokeLinecap="round" opacity="0.6" />
+      <path d="M19.5,8 Q23,5 26.5,6" stroke="white" strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.9" />
+      <path d="M20.5,9.5 Q24.5,7.5 27.5,9" stroke="white" strokeWidth="1.3" fill="none" strokeLinecap="round" opacity="0.6" />
+      <circle cx="13.5" cy="12.5" r="1.3" fill="#0b3a52" />
+      <circle cx="18.5" cy="12.5" r="1.3" fill="#0b3a52" />
+      <circle cx="13" cy="21" r="1.6" fill="#0b3a52" />
+      <circle cx="19" cy="21" r="1.6" fill="#0b3a52" />
+    </svg>
+  );
+}
+
+const VECTOR_MOTION: Record<PetReaction, { animate: Record<string, number[]>; transition: Record<string, unknown> }> = {
+  idle: { animate: { scale: [1, 1.05, 1] }, transition: { duration: 2.2, repeat: Infinity, ease: 'easeInOut' } },
+  wave: { animate: { rotate: [0, -12, 12, -8, 8, 0], scale: [1, 1.08, 1.08, 1.05, 1.05, 1] }, transition: { duration: 0.6, ease: 'easeInOut' } },
+  excited: { animate: { scale: [1, 1.18, 1, 1.18, 1], y: [0, -5, 0, -5, 0] }, transition: { duration: 1.1, repeat: 1, ease: 'easeInOut' } },
+};
 
 function PetGlyph({ skin, reaction }: { skin: Skin; reaction: PetReaction }) {
   const [frameIdx, setFrameIdx] = useState(0);
@@ -147,6 +207,21 @@ function PetGlyph({ skin, reaction }: { skin: Skin; reaction: PetReaction }) {
       <span className="relative flex items-center justify-center w-12 h-12">
         <Image src={src} alt="" width={48} height={48} className="object-contain drop-shadow-lg" unoptimized />
       </span>
+    );
+  }
+
+  if (skin.kind === 'vector') {
+    const motion = VECTOR_MOTION[reaction];
+    return (
+      <m.span
+        key={reaction}
+        animate={motion.animate}
+        transition={motion.transition}
+        className="relative flex items-center justify-center w-12 h-12 rounded-full shadow-lg"
+        style={{ background: `linear-gradient(135deg, ${skin.from}, ${skin.to})`, boxShadow: `0 4px 16px ${skin.from}55`, color: skin.from }}
+      >
+        <VectorArt id={skin.id} />
+      </m.span>
     );
   }
 
@@ -205,10 +280,10 @@ export function SpiderCompanion() {
 
   // A notable hotspot (high/urgent importance) makes the pet excited for a
   // few seconds — the "根据站点事件反应" ask. Gradient skins ignore this
-  // (playReaction is a no-op visually for them since they have no frames).
+  // (playReaction is a no-op visually for them since they have no animation).
   useEffect(() => {
     return onNotification(() => {
-      if (skin.kind === 'sprite') playReaction('excited', 2500);
+      if (isAnimatedSkin(skin)) playReaction('excited', 2500);
     });
   }, [skin]);
 
@@ -226,7 +301,7 @@ export function SpiderCompanion() {
   };
 
   const handleBubbleClick = () => {
-    if (skin.kind === 'sprite') playReaction('wave', 900);
+    if (isAnimatedSkin(skin)) playReaction('wave', 900);
     if (open) {
       setOpen(false);
       return;
@@ -307,7 +382,7 @@ export function SpiderCompanion() {
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
               角色皮肤
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {PET_SKINS.map((s) => (
                 <button
                   key={s.id}
@@ -320,6 +395,26 @@ export function SpiderCompanion() {
                   )}
                 >
                   <Image src={s.frames.idle[0]} alt="" width={28} height={28} className="object-contain" unoptimized />
+                  <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
+                </button>
+              ))}
+              {VECTOR_SKINS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => applySkin(s)}
+                  title={s.label}
+                  className={cn(
+                    'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
+                    skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
+                  )}
+                >
+                  <span
+                    className="w-7 h-7 rounded-full flex items-center justify-center"
+                    style={{ background: `linear-gradient(135deg, ${s.from}, ${s.to})`, color: s.from }}
+                  >
+                    <VectorArt id={s.id} className="w-5 h-5" />
+                  </span>
                   <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
                 </button>
               ))}
