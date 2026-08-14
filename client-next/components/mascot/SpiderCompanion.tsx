@@ -7,18 +7,19 @@ import { cn } from '../../lib/utils';
 
 /**
  * Original interactive mascot — NOT petdex.dev's fan-art pet skins. Reviewed
- * the user's downloaded petdex pack directly: most entries are explicit fan
- * adaptations of currently-active copyrighted franchises (Homelander/The Boys,
- * Sukuna + Gojo/JJK, Anya/SPY x FAMILY, Nezuko/Demon Slayer, Albedo/Genshin,
- * JokeBear — self-labeled "unofficial fan adaptation" of a named IP owner,
- * a Cai-Xukun-meme derivative, 圆头耄耋 sticker-pack IP) or explicitly
- * license-gated ("free for personal use only, commercial use prohibited") —
- * not safe to ship in this project regardless of personal risk tolerance.
- * "noir-webling" is the one genuinely original character in the pack (a
- * pixel-art spider detective, no identifiable real-world IP) and happens to
- * fit our own spider brand perfectly — used here as a static cropped frame
- * (public/mascot/noir-webling.png), alongside the existing gradient color
- * skins from the pack's first cut of this feature.
+ * the user's downloaded petdex pack directly: every entry is either an
+ * explicit fan adaptation of a currently-active copyrighted franchise
+ * (Homelander/The Boys, Sukuna + Gojo/JJK, Anya/SPY x FAMILY, Nezuko/Demon
+ * Slayer, Albedo/Genshin, JokeBear — self-labeled "unofficial fan adaptation"
+ * of a named IP owner, a Cai-Xukun-meme derivative, 圆头耄耋 sticker-pack IP)
+ * or explicitly license-gated ("free for personal use only, commercial use
+ * prohibited") — not safe to ship regardless of personal risk tolerance.
+ * "noir-webling" was previously shipped here as a supposedly-original
+ * exception; on a second look it's a pixel-art rendition of Marvel's
+ * Spider-Man Noir (trenchcoat, fedora, web-pattern suit, white eye lenses,
+ * chest emblem) — that was a misjudgment, not a safe pick, and it's been
+ * pulled. CHARACTER_SKINS is empty until genuinely original replacements are
+ * designed; only the gradient color skins ship for now.
  */
 interface GradientSkin {
   id: string;
@@ -46,9 +47,7 @@ const GRADIENT_SKINS: GradientSkin[] = [
   { id: 'ember', kind: 'gradient', label: '暗焰', from: '#ef4444', to: '#7c3aed' },
 ];
 
-const CHARACTER_SKINS: CharacterSkin[] = [
-  { id: 'noir-webling', kind: 'character', label: 'Noir Webling', image: '/mascot/noir-webling.png' },
-];
+const CHARACTER_SKINS: CharacterSkin[] = [];
 
 const DEFAULT_SKIN: Skin = GRADIENT_SKINS[0];
 const STORAGE_KEY = 'hotspider-companion-skin';
@@ -68,7 +67,9 @@ function readStoredSkin(): Skin {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SKIN;
     const parsed = JSON.parse(raw) as Skin;
-    if (parsed?.kind === 'character' && parsed.image) return parsed;
+    // A previously-stored character skin (e.g. the retired noir-webling) may no
+    // longer exist in CHARACTER_SKINS — fall back instead of rendering a 404 image.
+    if (parsed?.kind === 'character' && parsed.image && CHARACTER_SKINS.some((s) => s.id === parsed.id)) return parsed;
     if (parsed?.kind === 'gradient' && parsed.from && parsed.to) return parsed;
   } catch {
     // ignore malformed storage
@@ -212,26 +213,30 @@ export function SpiderCompanion() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
-              角色皮肤
-            </div>
-            <div className="flex gap-2">
-              {CHARACTER_SKINS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => applySkin(s)}
-                  title={s.label}
-                  className={cn(
-                    'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
-                    skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
-                  )}
-                >
-                  <Image src={s.image} alt="" width={28} height={28} className="object-contain" unoptimized />
-                  <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
-                </button>
-              ))}
-            </div>
+            {CHARACTER_SKINS.length > 0 && (
+              <>
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2 pt-2 border-t border-[var(--border-subtle)]">
+                  角色皮肤
+                </div>
+                <div className="flex gap-2">
+                  {CHARACTER_SKINS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => applySkin(s)}
+                      title={s.label}
+                      className={cn(
+                        'flex flex-col items-center gap-1 p-1.5 rounded-lg transition-colors',
+                        skin.id === s.id ? 'bg-[var(--bg-elevated)] ring-1 ring-[var(--accent-blue)]/40' : 'hover:bg-[var(--bg-elevated)]',
+                      )}
+                    >
+                      <Image src={s.image} alt="" width={28} height={28} className="object-contain" unoptimized />
+                      <span className="text-[10px] text-[var(--text-muted)]">{s.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </m.div>
         )}
       </AnimatePresence>
