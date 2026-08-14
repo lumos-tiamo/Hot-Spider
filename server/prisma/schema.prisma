@@ -142,11 +142,16 @@ model DailyDigest {
 // e.g. Instagram, and WeChat 公众号/视频号 where there's no keyword-search API.
 model MonitoredAccount {
   id        String   @id @default(uuid())
-  platform  String   // instagram | wechat_mp | wechat_channels
+  platform  String   // twitter | instagram | xiaohongshu | tiktok | wechat_mp | wechat_channels
   handle    String   // platform-specific identifier (IG username, gh_xxx, v2_xxx@finder)
   label     String?  // display name for the UI
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  // Ported from X-Spider's per-account viral_multiplier_override — a niche
+  // account's own baseline is naturally smaller, so the global VIRAL_MULTIPLIER
+  // may be too strict/loose for it. Null = use the scheduler's global default.
+  viralMultiplierOverride Float?
 
   @@unique([platform, handle])
 }

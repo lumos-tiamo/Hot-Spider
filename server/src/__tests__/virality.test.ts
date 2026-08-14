@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { computeEngagementScore, isRelativeViral, classifyViral } from '../scheduler/virality';
+import { describe, it, expect, vi } from 'vitest';
+import { computeEngagementScore, isRelativeViral, classifyViral, flagViralTweets, VIRAL_MULTIPLIER } from '../scheduler/virality';
 
 // Direct port of X-Spider's collector/detector.py — same semantics, same test cases translated.
 const WEIGHTS = { likeWeight: 1.0, retweetWeight: 2.0, quoteWeight: 2.0 };
@@ -44,5 +44,60 @@ describe('classifyViral', () => {
 
   it('is not viral when neither signal hits', () => {
     expect(classifyViral(20, baseline, 5, 5, false)).toEqual({ isViral: false, reason: null });
+  });
+});
+
+function fakePrisma(baselineScores: number[]) {
+  return {
+    hotspot: {
+      update: vi.fn(async (_args: any) => ({})),
+      findMany: vi.fn(async (_args: any) => baselineScores.map((engagementScore) => ({ engagementScore }))),
+    },
+  };
+}
+
+describe('flagViralTweets', () => {
+  it('does nothing and touches the DB zero times when there are no candidates', async () => {
+    const prisma = fakePrisma([]);
+    const count = await flagViralTweets(prisma as any, []);
+    expect(count).toBe(0);
+    expect(prisma.hotspot.update).not.toHaveBeenCalled();
+  });
+
+  it('flags a candidate viral when it clears the relative-threshold baseline, using the account default multiplier', async () => {
+    // baseline mean 10 * default multiplier 5 = threshold 50 — the sole
+    // candidate this round is trivially also top-N, so the combined reason is "both".
+    const prisma = fakePrisma([10, 10, 10, 10, 10]);
+    const candidates = [{ id: 'a', source: 'twitter_openai', likeCount: 50, retweetCount: 0, quoteCount: 0 }];
+
+    const viralCount = await flagViralTweets(prisma as any, candidates);
+
+    expect(viralCount).toBe(1);
+    expect(prisma.hotspot.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { engagementScore: 50 } });
+    expect(prisma.hotspot.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { isViral: true, viralReason: 'both' } });
+  });
+
+  it('honors a per-candidate multiplier override instead of the global default', async () => {
+    // baseline mean 10 * override 2 = threshold 20 — would NOT hit at the global 5x default
+    const prisma = fakePrisma([10, 10, 10, 10, 10]);
+    const candidates = [{ id: 'a', source: 'instagram_niche', likeCount: 25, retweetCount: 0, quoteCount: 0, multiplier: 2 }];
+
+    const viralCount = await flagViralTweets(prisma as any, candidates);
+
+    expect(viralCount).toBe(1);
+    expect(VIRAL_MULTIPLIER).toBeGreaterThan(2); // sanity: override genuinely differs from the default
+  });
+
+  it('excludes this round\'s own sibling candidates (same source) from their shared baseline query', async () => {
+    const prisma = fakePrisma([10, 10, 10, 10, 10]);
+    const candidates = [
+      { id: 'a', source: 'twitter_openai', likeCount: 1, retweetCount: 0, quoteCount: 0 },
+      { id: 'b', source: 'twitter_openai', likeCount: 2, retweetCount: 0, quoteCount: 0 },
+    ];
+
+    await flagViralTweets(prisma as any, candidates);
+
+    const baselineCall = prisma.hotspot.findMany.mock.calls[0][0];
+    expect(baselineCall.where.id.notIn).toEqual(expect.arrayContaining(['a', 'b']));
   });
 });

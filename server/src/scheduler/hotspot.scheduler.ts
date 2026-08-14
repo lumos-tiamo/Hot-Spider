@@ -11,9 +11,6 @@ import { ZhihuTikHubAdapter } from '../tikhub/adapters/zhihu.tikhub.adapter';
 import { KuaishouTikHubAdapter } from '../tikhub/adapters/kuaishou.tikhub.adapter';
 import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter';
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
-import { WechatMpTikHubAdapter } from '../tikhub/adapters/wechat-mp.tikhub.adapter';
-import { WechatChannelsTikHubAdapter } from '../tikhub/adapters/wechat-channels.tikhub.adapter';
-import { TiktokTikHubAdapter } from '../tikhub/adapters/tiktok.tikhub.adapter';
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
@@ -28,18 +25,11 @@ import { getAuthorityScore, resolveClusterKey, planClusterMains, type ClusterCla
 import { tokenizeTitle, eventKeyToClusterKey, computeClusterKey } from '../utils/title-cluster';
 import { needsKeywordPrefilter, titleLooksAiRelated, looksLikeNonNewsPage } from '../utils/keyword-prefilter';
 import { scoreTrendingRank } from '../utils/trending-score';
-import { computeEngagementScore, classifyViral, type EngagementWeights } from './virality';
+import { flagViralTweets } from './virality';
 
 const MAX_AGE_HOURS = 2 * 24;
 const TWITTER_QUOTA = 15;
 const OTHER_QUOTA = 10;
-
-// Viral detector constants — match X-Spider's config.yaml defaults exactly.
-const ENGAGEMENT_WEIGHTS: EngagementWeights = { likeWeight: 1.0, retweetWeight: 2.0, quoteWeight: 2.0 };
-const VIRAL_BASELINE_WINDOW = 20;
-const VIRAL_MULTIPLIER = 5.0;
-const VIRAL_TOP_N = 5;
-const VIRAL_MIN_BASELINE_SAMPLES = 5;
 
 /** Result of the concurrent analyze segment for one keyword search item. */
 type AnalyzedKeywordItem = {
@@ -101,9 +91,6 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly kuaishouAdapter: KuaishouTikHubAdapter,
     private readonly youtubeAdapter: YoutubeTikHubAdapter,
     private readonly instagramAdapter: InstagramTikHubAdapter,
-    private readonly wechatMpAdapter: WechatMpTikHubAdapter,
-    private readonly wechatChannelsAdapter: WechatChannelsTikHubAdapter,
-    private readonly tiktokAdapter: TiktokTikHubAdapter,
     private readonly monitoredAccountsService: MonitoredAccountsService,
     private readonly searchService: SearchService,
     private readonly chinaSearchService: ChinaSearchService,
@@ -596,240 +583,27 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       }
     }
 
-    await this.flagViralTweets(createdForViral);
+    await flagViralTweets(this.prisma, createdForViral);
     this.logger.log(`🐦 X accounts done: ${created} new items`);
-  }
-
-  /**
-   * Baseline+multiplier viral detection (ported from X-Spider's
-   * collector/detector.py — see scheduler/virality.ts), run once over every
-   * X-account hotspot created in this poll round. Two independent signals:
-   * "top_n" (best N by engagement across this whole round, all accounts) and
-   * "relative_threshold" (this item's own account's rolling non-viral
-   * history) — either one alone marks a hotspot viral; both together tag it
-   * "both". Runs as an UPDATE pass after persistence so it doesn't touch the
-   * existing dedup/cluster/create logic above at all.
-   */
-  private async flagViralTweets(
-    candidates: Array<{ id: string; source: string; likeCount: number | null; retweetCount: number | null; quoteCount: number | null }>,
-  ): Promise<void> {
-    if (candidates.length === 0) return;
-
-    const scored = candidates.map(c => ({
-      id: c.id,
-      source: c.source,
-      score: computeEngagementScore(c.likeCount ?? 0, c.retweetCount ?? 0, c.quoteCount ?? 0, ENGAGEMENT_WEIGHTS),
-    }));
-
-    await Promise.all(
-      scored.map(c => this.prisma.hotspot.update({ where: { id: c.id }, data: { engagementScore: c.score } })),
-    );
-
-    const topNIds = new Set(
-      [...scored].sort((a, b) => b.score - a.score).slice(0, VIRAL_TOP_N).map(c => c.id),
-    );
-
-    let viralCount = 0;
-    for (const c of scored) {
-      // Exclude this round's OTHER candidates for the same account from its own
-      // baseline — a batch of several hot tweets from one account shouldn't
-      // inflate its own comparison baseline (mirrors X-Spider's exact fix for
-      // this exact self-contamination bug).
-      const siblingIds = scored.filter(s => s.source === c.source).map(s => s.id);
-      const baselineRows = await this.prisma.hotspot.findMany({
-        where: { source: c.source, isViral: false, id: { notIn: siblingIds }, engagementScore: { not: null } },
-        orderBy: { publishedAt: 'desc' },
-        take: VIRAL_BASELINE_WINDOW,
-        select: { engagementScore: true },
-      });
-      const baselineScores = baselineRows.map(r => r.engagementScore!);
-
-      const { isViral, reason } = classifyViral(
-        c.score, baselineScores, VIRAL_MULTIPLIER, VIRAL_MIN_BASELINE_SAMPLES, topNIds.has(c.id),
-      );
-      if (isViral) {
-        await this.prisma.hotspot.update({ where: { id: c.id }, data: { isViral: true, viralReason: reason } });
-        viralCount++;
-      }
-    }
-    if (viralCount > 0) this.logger.log(`🔥 ${viralCount} tweet(s) flagged viral this round`);
   }
 
   /**
    * Poll settings-managed accounts directly — one adapter per platform,
    * generalizing processXAccounts()'s static-config-array pattern to a
-   * DB-driven list (see monitored-accounts.service.ts) for platforms with no
-   * keyword-search API and no hardcoded account file: Instagram account mode,
-   * WeChat 公众号/视频号. New accounts take effect on the next round with no
-   * code change — just add them via the settings UI. No viral detection here
-   * (that's Twitter/X_ACCOUNTS-specific, see flagViralTweets) and no AI
-   * relevance gate (same "always score, no keyword to match against" shape as
-   * processXAccounts) — only the isCurated/qualityScore floor applies.
+   * DB-driven list for platforms with no keyword-search API and no hardcoded
+   * account file: Instagram account mode, WeChat 公众号/视频号. New accounts
+   * take effect on the next round with no code change — just add them via
+   * the settings UI. The actual fetch/score/persist/viral-flag pipeline lives
+   * in MonitoredAccountsService.ingestAccounts() so the same logic is shared
+   * with the on-demand "立即轮询" endpoint (moving it there, instead of
+   * exposing this method to the controller, avoids a circular
+   * SchedulerModule<->MonitoredAccountsModule dependency).
    */
   private async processMonitoredAccounts(): Promise<void> {
     const accounts = await this.prisma.monitoredAccount.findMany({ where: { isActive: true } });
     if (accounts.length === 0) return;
     this.logger.log(`👤 Fetching ${accounts.length} monitored accounts...`);
-
-    const adapterMap: Record<string, (handle: string) => Promise<SearchResult[]>> = {
-      twitter: h => this.twitterAdapter.fetchUserPosts(h),
-      instagram: h => this.instagramAdapter.fetchUserPosts(h),
-      xiaohongshu: h => this.xiaohongshuAdapter.fetchUserPosts(h),
-      tiktok: h => this.tiktokAdapter.fetchUserPosts(h),
-      wechat_mp: h => this.wechatMpAdapter.fetchUserPosts(h),
-      wechat_channels: h => this.wechatChannelsAdapter.fetchUserPosts(h),
-    };
-
-    type Account = { platform: string; handle: string };
-    type Item = { item: SearchResult; account: Account };
-
-    const settled = await Promise.allSettled(
-      accounts.map(async (acc): Promise<Item[]> => {
-        const fn = adapterMap[acc.platform];
-        if (!fn) return [];
-        const items = await fn(acc.handle);
-        return items.map(item => ({ item, account: acc }));
-      }),
-    );
-
-    const allItems: Item[] = [];
-    for (const r of settled) {
-      if (r.status === 'fulfilled') allItems.push(...r.value);
-    }
-
-    if (allItems.length === 0) {
-      this.logger.log('👤 No items fetched from monitored accounts (none configured active, or all requests failed)');
-      return;
-    }
-
-    // Freshness filter — tolerate a missing publishedAt (e.g. Instagram's get_user_posts
-    // never returns one; same tolerance as Weibo trending items in filterByFreshness).
-    const fresh = allItems.filter(it => {
-      if (!it.item.publishedAt) return true;
-      return it.item.publishedAt >= new Date(Date.now() - MAX_AGE_HOURS * 3600 * 1000);
-    });
-
-    const sourceFor = (acc: Account) => `${acc.platform}_${acc.handle.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-    const sources = fresh.map(it => sourceFor(it.account));
-    const existingPairs = new Set(
-      (await this.prisma.hotspot.findMany({
-        where: { url: { in: fresh.map(it => it.item.url) } },
-        select: { url: true, source: true },
-      })).map(h => `${h.url}|${h.source}`),
-    );
-    const newItems = fresh.filter((_, idx) => !existingPairs.has(`${fresh[idx].item.url}|${sources[idx]}`));
-    this.logger.log(`👤 ${newItems.length} new items to score (${fresh.length - newItems.length} already exist)`);
-    if (newItems.length === 0) return;
-
-    let created = 0;
-    const CONCURRENCY = 15;
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const tier: SourceTier = 'T2';
-
-    const existingMains = await this.prisma.hotspot.findMany({
-      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-    });
-    const claimedClusters = new Map<string, ClusterClaim>();
-    for (const m of existingMains) {
-      if (!m.clusterKey) continue;
-      claimedClusters.set(m.clusterKey, {
-        hotspotId: m.id,
-        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-        tokens: tokenizeTitle(m.title),
-      });
-    }
-
-    for (let i = 0; i < newItems.length; i += CONCURRENCY) {
-      const slice = newItems.slice(i, i + CONCURRENCY);
-      const sliceSources = slice.map(it => sourceFor(it.account));
-
-      const scorings = await Promise.all(
-        slice.map(it => this.scoringService.score(it.item.title, it.item.content, tier, undefined, it.item.publishedAt)),
-      );
-
-      const clusterTokens = slice.map(it => tokenizeTitle(it.item.title));
-      const keys = slice.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
-
-      const authorities = slice.map((_, idx) => getAuthorityScore(sliceSources[idx], tier));
-      const mainIdx = new Map<string, number>();
-      const demotions: string[] = [];
-      for (let j = 0; j < slice.length; j++) {
-        const sc = scorings[j];
-        if (!sc.isCurated && sc.qualityScore < 60) continue;
-        const auth = authorities[j];
-        const existing = claimedClusters.get(keys[j]);
-        const winnerIdx = mainIdx.get(keys[j]);
-        const winnerAuth = winnerIdx !== undefined ? authorities[winnerIdx] : -Infinity;
-        const bestPriorAuth = Math.max(existing?.authority ?? -Infinity, winnerAuth);
-        if (auth > bestPriorAuth) {
-          mainIdx.set(keys[j], j);
-          if (existing?.hotspotId && auth > existing.authority) demotions.push(existing.hotspotId);
-        }
-      }
-
-      const results = await Promise.allSettled(
-        slice.map(async (it, idx) => {
-          const scoring = scorings[idx];
-          if (!scoring.isCurated && scoring.qualityScore < 60) return null;
-          const source = sliceSources[idx];
-          const isClusterMain = mainIdx.get(keys[idx]) === idx;
-
-          const hotspot = await this.prisma.hotspot.create({
-            data: {
-              title: it.item.title, content: it.item.content, url: it.item.url,
-              source, sourceId: it.item.sourceId || null,
-              sourceTier: tier,
-              category: scoring.category, region: scoring.region,
-              qualityScore: scoring.qualityScore, isCurated: scoring.isCurated,
-              tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
-              clusterKey: keys[idx], isClusterMain,
-              importance: scoring.importance, summary: scoring.summary || null,
-              isReal: true, relevance: Math.round(scoring.qualityScore),
-              publishedAt: it.item.publishedAt || null,
-              viewCount: it.item.viewCount || null, likeCount: it.item.likeCount || null,
-              commentCount: it.item.commentCount || null, favoritesCount: it.item.favoritesCount || null,
-              media: it.item.media ? JSON.stringify(it.item.media) : null,
-              authorName: it.item.author?.name || null, authorUsername: it.item.author?.username || null,
-              authorAvatar: it.item.author?.avatar || null, authorFollowers: it.item.author?.followers || null,
-              authorVerified: it.item.author?.verified ?? null,
-              keywordId: null,
-            },
-          });
-
-          if (isClusterMain) {
-            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
-          }
-
-          if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
-            const notif = await this.prisma.notification.create({
-              data: {
-                type: 'hotspot',
-                title: `👤 ${it.account.platform}: ${it.item.title.slice(0, 50)}`,
-                content: scoring.summary || it.item.title,
-                hotspotId: hotspot.id,
-              },
-            });
-            this.gateway.server.emit('notification', {
-              type: 'hotspot', title: notif.title, content: notif.content,
-              hotspotId: hotspot.id, importance: scoring.importance,
-            });
-          }
-          return hotspot;
-        }),
-      );
-      created += results.filter(r => r.status === 'fulfilled' && r.value).length;
-
-      const uniqueDemotions = [...new Set(demotions)];
-      if (uniqueDemotions.length > 0) {
-        await this.prisma.hotspot.updateMany({
-          where: { id: { in: uniqueDemotions } },
-          data: { isClusterMain: false },
-        });
-      }
-    }
-
-    this.logger.log(`👤 Monitored accounts done: ${created} new items`);
+    await this.monitoredAccountsService.ingestAccounts(accounts);
   }
 
   /**

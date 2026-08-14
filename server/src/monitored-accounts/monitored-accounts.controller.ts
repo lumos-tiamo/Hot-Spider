@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { MonitoredAccountsService } from './monitored-accounts.service';
 
 @Controller('api/monitored-accounts')
@@ -11,13 +11,28 @@ export class MonitoredAccountsController {
   }
 
   @Post()
-  create(@Body() body: { platform: string; handle: string; label?: string }) {
+  create(@Body() body: { platform: string; handle: string; label?: string; viralMultiplierOverride?: number | null }) {
     return this.monitoredAccountsService.create(body);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() body: { label?: string | null; viralMultiplierOverride?: number | null }) {
+    return this.monitoredAccountsService.update(id, body);
   }
 
   @Patch(':id/toggle')
   toggle(@Param('id') id: string) {
     return this.monitoredAccountsService.toggle(id);
+  }
+
+  @Post(':id/poll')
+  pollNow(@Param('id') id: string) {
+    return this.monitoredAccountsService.pollNow(id);
+  }
+
+  @Get(':id/posts')
+  getPosts(@Param('id') id: string, @Query('limit') limit?: string) {
+    return this.monitoredAccountsService.getPosts(id, limit ? Number(limit) : undefined);
   }
 
   @Delete(':id')

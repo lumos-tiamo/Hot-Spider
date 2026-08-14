@@ -218,7 +218,9 @@ export const settingsApi = {
 };
 
 // Monitored accounts — settings-managed direct account polling for platforms
-// with no keyword-search API (Instagram account mode, WeChat 公众号/视频号).
+// with no keyword-search API (Instagram account mode, WeChat 公众号/视频号),
+// aligned with X-Spider's account monitoring design: per-account viral
+// multiplier override, on-demand "立即轮询", and an inline recent-posts feed.
 export interface MonitoredAccount {
   id: string;
   platform: string;
@@ -226,19 +228,32 @@ export interface MonitoredAccount {
   label: string | null;
   isActive: boolean;
   createdAt: string;
+  viralMultiplierOverride: number | null;
 }
 
 export const monitoredAccountsApi = {
   getAll: () => request<MonitoredAccount[]>('/monitored-accounts'),
 
-  create: (data: { platform: string; handle: string; label?: string }) =>
+  create: (data: { platform: string; handle: string; label?: string; viralMultiplierOverride?: number | null }) =>
     request<MonitoredAccount>('/monitored-accounts', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
+  update: (id: string, data: { label?: string | null; viralMultiplierOverride?: number | null }) =>
+    request<MonitoredAccount>(`/monitored-accounts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
   toggle: (id: string) =>
     request<MonitoredAccount>(`/monitored-accounts/${id}/toggle`, { method: 'PATCH' }),
+
+  pollNow: (id: string) =>
+    request<{ created: number; viralCount: number }>(`/monitored-accounts/${id}/poll`, { method: 'POST' }),
+
+  getPosts: (id: string, limit?: number) =>
+    request<RichHotspot[]>(`/monitored-accounts/${id}/posts${limit ? `?limit=${limit}` : ''}`),
 
   delete: (id: string) =>
     request<void>(`/monitored-accounts/${id}`, { method: 'DELETE' }),
