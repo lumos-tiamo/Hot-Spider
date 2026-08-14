@@ -6,6 +6,7 @@ import { X, Star, Radio, Bookmark, CalendarDays } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { useTheme } from '@/providers/ThemeProvider';
+import { SpiderCompanion } from '../mascot/SpiderCompanion';
 
 interface AppLayoutProps {
   unreadCount: number;
@@ -108,6 +109,7 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
         </main>
       </div>
     </div>
+    <SpiderCompanion />
     </MotionConfig>
     </LazyMotion>
   );
