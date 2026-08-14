@@ -44,4 +44,12 @@ export interface TikHubWechatChannelsUserVideosData {
   nickname?: string;
   count?: number;
   videos: TikHubWechatChannelsVideoItem[];
+  /**
+   * NOT live-verified — the captured live response above had no further
+   * pages, so this field wasn't present in the sample. Guessed to mirror the
+   * request's own `last_buffer` param name (TikHub's OpenAPI spec describes
+   * it as "翻页游标（base64），首页留空" — pass back what the previous
+   * response returned). Re-check once a live multi-page response is possible.
+   */
+  last_buffer?: string | null;
 }

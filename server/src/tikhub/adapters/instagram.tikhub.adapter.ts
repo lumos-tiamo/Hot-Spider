@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchResult } from '../../types';
+import type { PagedSearchResult, SearchResult } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
 import type { TikHubInstagramHashtagPostsData, TikHubInstagramUserPostsData } from '../tikhub-instagram.types';
 import { mapInstagramPostToSearchResult } from './instagram-mapper';
@@ -49,6 +49,27 @@ export class InstagramTikHubAdapter {
       return (data.items ?? []).map(mapInstagramPostToSearchResult);
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * One page of a user's posts, for historical backfill. The response field
+   * is confirmed live (2026-08-13: TikHubInstagramUserPostsData.next_max_id),
+   * matching Instagram's own native `max_id` pagination convention — but the
+   * REQUEST param name below (`max_id`) is inferred from that convention, not
+   * live-verified itself (the account had zero TikHub balance during this
+   * work). Re-check once credit is topped up.
+   */
+  async fetchUserPostsPage(username: string, cursor?: string): Promise<PagedSearchResult> {
+    try {
+      const data = await this.client.get<TikHubInstagramUserPostsData>(
+        '/api/v1/instagram/v3/get_user_posts',
+        { username, max_id: cursor },
+        PLATFORM,
+      );
+      return { items: (data.items ?? []).map(mapInstagramPostToSearchResult), nextCursor: data.next_max_id ?? null };
+    } catch {
+      return { items: [], nextCursor: null };
     }
   }
 }

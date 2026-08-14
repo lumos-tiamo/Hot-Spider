@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchResult } from '../../types';
+import type { PagedSearchResult, SearchResult } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
 import type { TikHubWechatMpAccountArticlesData } from '../tikhub-wechat-mp.types';
 import { mapWechatMpArticleToSearchResult } from './wechat-mp-mapper';
@@ -32,6 +32,25 @@ export class WechatMpTikHubAdapter {
       return (data.articles ?? data.list ?? []).map(mapWechatMpArticleToSearchResult);
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * One page of an account's articles, for historical backfill. `offset` is a
+   * base64 cursor per TikHub's OpenAPI param description ("首页留空；翻页传上
+   * 一页响应的 next_offset") — not independently live-verified beyond that
+   * (this whole adapter is 403-blocked, see the class-level note above).
+   */
+  async fetchUserPostsPage(handle: string, cursor?: string): Promise<PagedSearchResult> {
+    try {
+      const data = await this.client.post<TikHubWechatMpAccountArticlesData>(
+        '/api/v1/wechat_mp/v2/fetch_account_articles',
+        { username: handle, raw: false, offset: cursor },
+        PLATFORM,
+      );
+      return { items: (data.articles ?? data.list ?? []).map(mapWechatMpArticleToSearchResult), nextCursor: data.next_offset ?? null };
+    } catch {
+      return { items: [], nextCursor: null };
     }
   }
 }

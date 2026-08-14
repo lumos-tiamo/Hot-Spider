@@ -34,6 +34,12 @@ export interface SearchResult {
   };
 }
 
+/** One page of a cursor-paginated fetchUserPostsPage() call — used for historical backfill. */
+export interface PagedSearchResult {
+  items: SearchResult[];
+  nextCursor: string | null;
+}
+
 // Twitter 质量过滤配置
 export interface TwitterFilterConfig {
   minLikes: number;

@@ -164,12 +164,28 @@ export class MonitoredAccountsService {
       return { created: 0, viralCount: 0 };
     }
 
+    return this.ingestItems(allItems);
+  }
+
+  /**
+   * Shared by ingestAccounts() (regular polling — always fresh content) and
+   * backfillHistory() (deliberately older content, so the freshness gate is
+   * skipped there). Everything past "here are some {item, account} pairs" —
+   * dedup, score, cluster, persist, notify, viral-flag — is identical
+   * regardless of which one produced the items.
+   */
+  private async ingestItems(
+    allItems: Array<{ item: SearchResult; account: MonitoredAccount }>,
+    opts: { skipFreshnessFilter?: boolean } = {},
+  ): Promise<{ created: number; viralCount: number }> {
     // Freshness filter — tolerate a missing publishedAt (e.g. Instagram's get_user_posts
     // never returns one; same tolerance as Weibo trending items in hotspot.scheduler.ts).
-    const fresh = allItems.filter((it) => {
-      if (!it.item.publishedAt) return true;
-      return it.item.publishedAt >= new Date(Date.now() - MAX_AGE_HOURS * 3600 * 1000);
-    });
+    const fresh = opts.skipFreshnessFilter
+      ? allItems
+      : allItems.filter((it) => {
+          if (!it.item.publishedAt) return true;
+          return it.item.publishedAt >= new Date(Date.now() - MAX_AGE_HOURS * 3600 * 1000);
+        });
 
     const sources = fresh.map((it) => monitoredAccountSource(it.account.platform, it.account.handle));
     const existingPairs = new Set(

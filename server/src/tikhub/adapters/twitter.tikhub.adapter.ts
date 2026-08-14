@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchResult, TwitterFilterConfig } from '../../types';
+import type { PagedSearchResult, SearchResult, TwitterFilterConfig } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
 import type { TikHubSearchTimelineData, TikHubUserPostTweetData } from '../tikhub-twitter.types';
 import { mapTikHubTweetToSearchResult, filterAndRankTweets } from './twitter-mapper';
@@ -81,6 +81,25 @@ export class TwitterTikHubAdapter {
       return (data.timeline ?? []).map(mapTikHubTweetToSearchResult);
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * One page of a user's timeline, for historical backfill — same endpoint as
+   * fetchUserPosts, plus the `cursor` param it already accepts (confirmed live,
+   * 2026-08-14: TikHubUserPostTweetData.next_cursor). Pass the previous call's
+   * nextCursor to page further back; nextCursor: null means no more pages.
+   */
+  async fetchUserPostsPage(handle: string, cursor?: string): Promise<PagedSearchResult> {
+    try {
+      const data = await this.client.get<TikHubUserPostTweetData>(
+        '/api/v1/twitter/web/fetch_user_post_tweet',
+        { screen_name: handle, cursor },
+        PLATFORM,
+      );
+      return { items: (data.timeline ?? []).map(mapTikHubTweetToSearchResult), nextCursor: data.next_cursor ?? null };
+    } catch {
+      return { items: [], nextCursor: null };
     }
   }
 

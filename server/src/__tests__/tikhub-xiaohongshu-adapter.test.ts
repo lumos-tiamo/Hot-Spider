@@ -46,3 +46,28 @@ describe('XiaohongshuTikHubAdapter.fetchUserPosts', () => {
     expect(await new XiaohongshuTikHubAdapter(client).fetchUserPosts('61b46d790000000010008153')).toEqual([]);
   });
 });
+
+describe('XiaohongshuTikHubAdapter.fetchUserPostsPage', () => {
+  it('passes the cursor through and returns data.cursor for the next page', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/xiaohongshu/app_v2/get_user_posted_notes');
+      expect(params.user_id).toBe('u1');
+      expect(params.cursor).toBe('c1');
+      return { data: { notes: [{ id: '1' }], cursor: 'c2' } };
+    });
+    const page = await new XiaohongshuTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('u1', 'c1');
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('c2');
+  });
+
+  it('normalizes a missing cursor to null (end of pages)', async () => {
+    const get = vi.fn(async () => ({ data: { notes: [{ id: '1' }] } }));
+    const page = await new XiaohongshuTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('u1');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('degrades to an empty page on failure', async () => {
+    const client = fakeClient(() => { throw new Error('boom'); });
+    expect(await new XiaohongshuTikHubAdapter(client).fetchUserPostsPage('u1')).toEqual({ items: [], nextCursor: null });
+  });
+});

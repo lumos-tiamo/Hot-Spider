@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchResult } from '../../types';
+import type { PagedSearchResult, SearchResult } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
 import type { TikHubTiktokUserPostData } from '../tikhub-tiktok.types';
 import { mapTiktokItemToSearchResult } from './tiktok-mapper';
@@ -44,6 +44,28 @@ export class TiktokTikHubAdapter {
       return (data.itemList ?? []).map(mapTiktokItemToSearchResult);
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * One page of a user's videos, for historical backfill — the `cursor`
+   * request param is confirmed (TikHub's OpenAPI spec); the response-side
+   * cursor/hasMore fields are NOT live-verified (see tikhub-tiktok.types.ts).
+   */
+  async fetchUserPostsPage(handle: string, cursor?: string): Promise<PagedSearchResult> {
+    const secUid = await this.resolveSecUid(handle);
+    if (!secUid) return { items: [], nextCursor: null };
+
+    try {
+      const data = await this.client.get<TikHubTiktokUserPostData>(
+        '/api/v1/tiktok/web/fetch_user_post',
+        { secUid, cursor },
+        PLATFORM,
+      );
+      const nextCursor = data.hasMore && data.cursor != null ? String(data.cursor) : null;
+      return { items: (data.itemList ?? []).map(mapTiktokItemToSearchResult), nextCursor };
+    } catch {
+      return { items: [], nextCursor: null };
     }
   }
 }

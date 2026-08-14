@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchResult } from '../../types';
+import type { PagedSearchResult, SearchResult } from '../../types';
 import { TikHubClient } from '../tikhub-client.service';
 import type { TikHubWechatChannelsUserVideosData } from '../tikhub-wechat-channels.types';
 import { mapWechatChannelsVideoToSearchResult } from './wechat-channels-mapper';
@@ -41,6 +41,14 @@ export class WechatChannelsTikHubAdapter {
     }
   }
 
+  private async mapVideosWithShareUrls(videos: TikHubWechatChannelsUserVideosData['videos']): Promise<SearchResult[]> {
+    const shareUrls = await Promise.allSettled(videos.map(v => this.resolveShareUrl(v.id)));
+    return videos.map((v, i) => {
+      const shareUrl = shareUrls[i].status === 'fulfilled' ? shareUrls[i].value : undefined;
+      return mapWechatChannelsVideoToSearchResult(v, shareUrl);
+    });
+  }
+
   async fetchUserPosts(handle: string): Promise<SearchResult[]> {
     let videos: TikHubWechatChannelsUserVideosData['videos'];
     try {
@@ -54,10 +62,28 @@ export class WechatChannelsTikHubAdapter {
       return [];
     }
 
-    const shareUrls = await Promise.allSettled(videos.map(v => this.resolveShareUrl(v.id)));
-    return videos.map((v, i) => {
-      const shareUrl = shareUrls[i].status === 'fulfilled' ? shareUrls[i].value : undefined;
-      return mapWechatChannelsVideoToSearchResult(v, shareUrl);
-    });
+    return this.mapVideosWithShareUrls(videos);
+  }
+
+  /**
+   * One page of an account's videos, for historical backfill. `last_buffer`
+   * is a base64 cursor per TikHub's OpenAPI param description ("翻页游标，
+   * 首页留空") — the response-side field of the same name is a best-effort
+   * guess, not independently live-verified (see tikhub-wechat-channels.types.ts).
+   */
+  async fetchUserPostsPage(handle: string, cursor?: string): Promise<PagedSearchResult> {
+    let data: TikHubWechatChannelsUserVideosData;
+    try {
+      data = await this.client.post<TikHubWechatChannelsUserVideosData>(
+        '/api/v1/wechat_channels/v2/fetch_user_videos',
+        { username: handle, raw: false, last_buffer: cursor },
+        PLATFORM,
+      );
+    } catch {
+      return { items: [], nextCursor: null };
+    }
+
+    const items = await this.mapVideosWithShareUrls(data.videos ?? []);
+    return { items, nextCursor: data.last_buffer ?? null };
   }
 }

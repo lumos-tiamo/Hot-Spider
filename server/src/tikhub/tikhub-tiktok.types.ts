@@ -37,4 +37,14 @@ export interface TikHubTiktokItem {
 
 export interface TikHubTiktokUserPostData {
   itemList: TikHubTiktokItem[];
+  /**
+   * NOT live-verified — the captured live response above had no further
+   * pages, so these fields weren't present in the sample. cursor/hasMore
+   * matches the TikTok/Douyin-family convention, and the request already
+   * accepts a matching numeric `cursor` param (confirmed in TikHub's OpenAPI
+   * spec). Re-check field names against a live multi-page response once
+   * possible.
+   */
+  cursor?: string | number | null;
+  hasMore?: boolean;
 }

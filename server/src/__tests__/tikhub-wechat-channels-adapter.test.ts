@@ -44,3 +44,42 @@ describe('WechatChannelsTikHubAdapter.fetchUserPosts', () => {
     expect(await adapter.fetchUserPosts('v2_x@finder')).toEqual([]);
   });
 });
+
+describe('WechatChannelsTikHubAdapter.fetchUserPostsPage', () => {
+  it('passes the last_buffer cursor through, resolves share URLs, and returns the next last_buffer', async () => {
+    const post = vi.fn(async (path: string, body: Record<string, unknown>) => {
+      if (path === '/api/v1/wechat_channels/v2/fetch_user_videos') {
+        expect(body.username).toBe('v2_x@finder');
+        expect(body.last_buffer).toBe('b1');
+        return { username: 'v2_x@finder', videos: [{ id: '1', username: 'v2_x@finder' }], last_buffer: 'b2' };
+      }
+      if (path === '/api/v1/wechat_channels/v2/fetch_video_share_url') {
+        return { object_id: body.object_id, share_url: 'https://weixin.qq.com/sph/vid1' };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    const adapter = new WechatChannelsTikHubAdapter({ post } as unknown as TikHubClient);
+
+    const page = await adapter.fetchUserPostsPage('v2_x@finder', 'b1');
+
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('b2');
+  });
+
+  it('normalizes a missing/null last_buffer to null (end of pages)', async () => {
+    const post = vi.fn(async (path: string) => {
+      if (path === '/api/v1/wechat_channels/v2/fetch_user_videos') {
+        return { username: 'v2_x@finder', videos: [], last_buffer: null };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+    const page = await new WechatChannelsTikHubAdapter({ post } as unknown as TikHubClient).fetchUserPostsPage('v2_x@finder');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('degrades to an empty page when the video list call fails', async () => {
+    const post = vi.fn(() => { throw new Error('boom'); });
+    const adapter = new WechatChannelsTikHubAdapter({ post } as unknown as TikHubClient);
+    expect(await adapter.fetchUserPostsPage('v2_x@finder')).toEqual({ items: [], nextCursor: null });
+  });
+});

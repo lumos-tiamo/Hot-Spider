@@ -48,3 +48,39 @@ describe('TiktokTikHubAdapter.fetchUserPosts', () => {
     expect(await adapter.fetchUserPosts('https://www.tiktok.com/@someone')).toEqual([]);
   });
 });
+
+describe('TiktokTikHubAdapter.fetchUserPostsPage', () => {
+  it('passes the numeric cursor through and returns the next cursor for the next page', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/tiktok/web/fetch_user_post');
+      expect(params.secUid).toBe('MS4wLjABAAAAsecuid');
+      expect(params.cursor).toBe('100');
+      return { itemList: [{ id: '1', author: { uniqueId: 'x' } }], cursor: '200', hasMore: true };
+    });
+    const page = await new TiktokTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('MS4wLjABAAAAsecuid', '100');
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('200');
+  });
+
+  it('resolves a profile URL to secUid first, same as fetchUserPosts', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      if (path === '/api/v1/tiktok/web/get_sec_user_id') return 'resolved';
+      expect(params.secUid).toBe('resolved');
+      return { itemList: [], cursor: null, hasMore: false };
+    });
+    const page = await new TiktokTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('https://www.tiktok.com/@tiktok');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('normalizes hasMore: false to a null nextCursor even if a stale cursor value is present', async () => {
+    const get = vi.fn(async () => ({ itemList: [{ id: '1', author: { uniqueId: 'x' } }], cursor: '999', hasMore: false }));
+    const page = await new TiktokTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('secuid');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('degrades to an empty page on failure', async () => {
+    const get = vi.fn(() => { throw new Error('boom'); });
+    const adapter = new TiktokTikHubAdapter({ get } as unknown as TikHubClient);
+    expect(await adapter.fetchUserPostsPage('secuid')).toEqual({ items: [], nextCursor: null });
+  });
+});

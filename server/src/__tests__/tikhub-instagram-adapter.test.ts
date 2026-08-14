@@ -50,3 +50,28 @@ describe('InstagramTikHubAdapter.fetchUserPosts', () => {
     expect(await adapter.fetchUserPosts('nasa')).toEqual([]);
   });
 });
+
+describe('InstagramTikHubAdapter.fetchUserPostsPage', () => {
+  it('passes the max_id cursor through and returns next_max_id for the next page', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/instagram/v3/get_user_posts');
+      expect(params.username).toBe('nasa');
+      expect(params.max_id).toBe('m1');
+      return { items: [{ id: '1', code: 'a' }], next_max_id: 'm2' };
+    });
+    const page = await new InstagramTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('nasa', 'm1');
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('m2');
+  });
+
+  it('normalizes a missing/null next_max_id to null (end of pages)', async () => {
+    const get = vi.fn(async () => ({ items: [{ id: '1', code: 'a' }], next_max_id: null }));
+    const page = await new InstagramTikHubAdapter({ get } as unknown as TikHubClient).fetchUserPostsPage('nasa');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('degrades to an empty page on failure', async () => {
+    const adapter = new InstagramTikHubAdapter(fakeClient(() => { throw new Error('boom'); }));
+    expect(await adapter.fetchUserPostsPage('nasa')).toEqual({ items: [], nextCursor: null });
+  });
+});

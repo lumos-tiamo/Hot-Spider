@@ -98,3 +98,42 @@ describe('TwitterTikHubAdapter.fetchComments', () => {
     expect(await adapter.fetchComments('123')).toEqual([]);
   });
 });
+
+describe('TwitterTikHubAdapter.fetchUserPostsPage', () => {
+  it('passes the cursor through and returns next_cursor for the next page', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/twitter/web/fetch_user_post_tweet');
+      expect(params.screen_name).toBe('OpenAI');
+      expect(params.cursor).toBe('abc123');
+      return { status: 'ok', timeline: [LOW_QUALITY_TWEET], next_cursor: 'def456' };
+    });
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+
+    const page = await adapter.fetchUserPostsPage('OpenAI', 'abc123');
+
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toBe('def456');
+  });
+
+  it('omits the cursor param on the first page (cursor undefined)', async () => {
+    const get = vi.fn(async (_path: string, params: Record<string, unknown>) => {
+      expect(params.cursor).toBeUndefined();
+      return { status: 'ok', timeline: [], next_cursor: null };
+    });
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+    await adapter.fetchUserPostsPage('OpenAI');
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizes a missing/null next_cursor to null (end of pages)', async () => {
+    const get = vi.fn(async () => ({ status: 'ok', timeline: [LOW_QUALITY_TWEET] }));
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+    const page = await adapter.fetchUserPostsPage('OpenAI');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('degrades to an empty page (no items, null cursor) on failure', async () => {
+    const adapter = new TwitterTikHubAdapter(fakeClient(() => { throw new Error('boom'); }));
+    expect(await adapter.fetchUserPostsPage('OpenAI')).toEqual({ items: [], nextCursor: null });
+  });
+});
