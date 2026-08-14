@@ -9,5 +9,6 @@ import { TikHubModule } from '../tikhub/tikhub.module';
   imports: [ServicesModule, TikHubModule],
   controllers: [HotspotsController],
   providers: [HotspotsService, RewriteService],
+  exports: [HotspotsService],
 })
 export class HotspotsModule {}

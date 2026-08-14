@@ -16,6 +16,7 @@ import { AgentModule } from './agent/agent.module';
 import { EntitiesModule } from './entities/entities.module';
 import { MediaModule } from './media/media.module';
 import { MonitoredAccountsModule } from './monitored-accounts/monitored-accounts.module';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { MonitoredAccountsModule } from './monitored-accounts/monitored-accounts
     EntitiesModule,
     MediaModule,
     MonitoredAccountsModule,
+    McpModule,
   ],
   controllers: [AppController],
 })

@@ -1,12 +1,18 @@
 'use client';
 import { useState, useSyncExternalStore } from 'react';
 import {
-  Plug, Copy, Check, ExternalLink, Sparkles, Rss, Code2,
+  Plug, Copy, Check, ExternalLink, Sparkles, Rss, Code2, Cable,
   CalendarDays, Newspaper, LayoutList, Search, Zap, Terminal, BookOpen, Globe,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-type AgentTab = 'skill' | 'rss' | 'api';
+type AgentTab = 'skill' | 'rss' | 'api' | 'mcp';
+
+const MCP_TOOLS = [
+  { name: 'search_hotspots', desc: '按关键词搜索多平台热点资讯，可选按来源平台过滤', args: 'query, limit?, source?' },
+  { name: 'get_topics', desc: '获取近 N 天按分类聚合的热门话题标签及提及次数', args: 'days?' },
+  { name: 'get_story', desc: '获取某个事件被多个信息源报道的完整时间线', args: 'clusterKey' },
+];
 
 /** Build RSS feed list from the runtime origin (set after mount for SSR safety). */
 const getRssFeeds = (baseUrl: string) => [
@@ -82,6 +88,7 @@ const TABS: { id: AgentTab; label: string; icon: React.ElementType; desc: string
   { id: 'skill', label: 'Skill', icon: Sparkles, desc: 'AI 助手原生集成' },
   { id: 'rss',   label: 'RSS',   icon: Rss,      desc: 'RSS 阅读器订阅' },
   { id: 'api',   label: 'API',   icon: Code2,    desc: 'JSON HTTP 接口' },
+  { id: 'mcp',   label: 'MCP',   icon: Cable,    desc: 'MCP 工具调用' },
 ];
 
 function CopyButton({ text }: { text: string }) {
@@ -152,13 +159,14 @@ export function AgentView() {
           把 Hot Spider 覆盖 Twitter/X、微博、抖音、小红书、知乎、快手、Bilibili、YouTube、Instagram、微信、
           HackerNews、Reddit 等 11+ 信源的「精选资讯」「AI 日报」「关键词/来源搜索」能力，以 <span className="text-[var(--accent-blue)] dark:text-blue-400 font-medium">Skill</span>、
           <span className="text-[var(--accent-emerald)] dark:text-emerald-400 font-medium"> RSS</span>、
-          <span className="text-[var(--accent-amber)] dark:text-purple-400 font-medium"> API</span> 三种方式开放给外部消费 —
-          无论是 Claude Code、Cursor、Feedly，还是企业 IM 机器人，都能一键接入。
+          <span className="text-[var(--accent-amber)] dark:text-purple-400 font-medium"> API</span>、
+          <span className="text-rose-400 font-medium"> MCP</span> 四种方式开放给外部消费 —
+          无论是 Claude Code、Cursor、Feedly，还是企业 IM 机器人、支持 MCP 的 Agent，都能一键接入。
         </p>
       </div>
 
       {/* ── Tabs ──────────────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-2 p-1 bg-[var(--bg-elevated)] rounded-xl mb-6 border border-[var(--border-subtle)]">
+      <div className="grid grid-cols-4 gap-2 p-1 bg-[var(--bg-elevated)] rounded-xl mb-6 border border-[var(--border-subtle)]">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -358,6 +366,79 @@ export function AgentView() {
 {`curl ${baseUrl}/api/agent/curated?limit=5
 curl ${baseUrl}/api/agent/digest?date=2026-05-21
 curl "${baseUrl}/api/agent/search?q=Claude&limit=10"`}
+            </code>
+          </div>
+        </div>
+      )}
+
+      {/* ── MCP ───────────────────────────────────────────── */}
+      {activeTab === 'mcp' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 dark:text-rose-400">
+                <Cable className="w-4 h-4" />
+              </span>
+              <h2 className="font-semibold text-[var(--text-primary)]">MCP Server</h2>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-4">
+              标准 MCP（Model Context Protocol）Streamable HTTP 服务，无状态、免认证。
+              任何支持 MCP 的客户端（Claude Desktop、其他 Agent 框架）都能直接把 Hot Spider 的搜索/话题/事件时间线
+              能力接入为原生工具调用，不用自己拼 HTTP 请求。
+            </p>
+            <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--card-border)] p-3">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                  MCP 配置（添加到你的 MCP 客户端配置文件）
+                </span>
+                <CopyButton
+                  text={JSON.stringify({ mcpServers: { 'hot-spider': { url: `${baseUrl}/api/mcp` } } }, null, 2)}
+                />
+              </div>
+              <code className="block text-xs text-[var(--accent-blue)] dark:text-blue-400 whitespace-pre-wrap break-all">
+{`{
+  "mcpServers": {
+    "hot-spider": {
+      "url": "${baseUrl}/api/mcp"
+    }
+  }
+}`}
+              </code>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">
+              提供的工具
+            </h3>
+            <div className="space-y-2">
+              {MCP_TOOLS.map((t) => (
+                <div
+                  key={t.name}
+                  className="p-3 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-[var(--card-border-hover)] transition-colors"
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <code className="text-sm text-rose-500 dark:text-rose-400 font-mono font-semibold">{t.name}</code>
+                    <div className="ml-auto">
+                      <CopyButton text={t.name} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] mt-2">{t.desc}</p>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 font-mono">参数：{t.args}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--bg-elevated)] p-4">
+            <p className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2">
+              手动测试（JSON-RPC 2.0）
+            </p>
+            <code className="block text-xs text-[var(--text-secondary)] font-mono whitespace-pre-wrap break-all">
+{`curl -X POST ${baseUrl}/api/mcp \\
+  -H "Content-Type: application/json" \\
+  -H "Accept: application/json, text/event-stream" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`}
             </code>
           </div>
         </div>
