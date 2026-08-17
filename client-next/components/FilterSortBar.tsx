@@ -9,7 +9,7 @@ import { cn } from '../lib/utils';
 import type { Keyword } from '../services/api';
 // FilterState and defaultFilterState live in lib/filterState to keep
 // this component file free of non-component exports (Fast Refresh).
-import { type FilterState, defaultFilterState } from '../lib/filterState';
+import { type FilterState, defaultFilterState, MONITORED_ACCOUNTS_SOURCE } from '../lib/filterState';
 export type { FilterState } from '../lib/filterState';
 export { defaultFilterState } from '../lib/filterState';
 
@@ -29,6 +29,10 @@ const SORT_OPTIONS = [
 
 const SOURCE_OPTIONS = [
   { value: '', label: '全部来源' },
+  // Cross-platform — resolved server-side against the live MonitoredAccount
+  // table, not tied to any one platform (today only Twitter has monitored
+  // accounts, but this covers whatever platforms get added later too).
+  { value: MONITORED_ACCOUNTS_SOURCE, label: '监控账号' },
   // Search sources
   { value: 'twitter', label: 'X (搜索)' },
   { value: 'bing', label: 'Bing' },

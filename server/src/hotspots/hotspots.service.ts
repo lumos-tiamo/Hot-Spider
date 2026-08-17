@@ -9,6 +9,7 @@ import { aggregateTopicRows, type TopicCell, type TopicRow } from './topics';
 import { RewriteService } from './rewrite.service';
 import type { TweetContext } from './rewrite-prompt';
 import { parseMedia } from '../utils/parse-media';
+import { buildSourceFilter, MONITORED_ACCOUNTS_FILTER } from './source-filter';
 
 /**
  * Within each cluster, push video sources (bilibili) to the bottom of their group.
@@ -105,21 +106,15 @@ export class HotspotsService {
     // cards would make whole events vanish from the source view — so skip the filter.
     if (!source) where.isClusterMain = true;
     if (source) {
-      // These platforms have both a bare keyword-search/trending source
-      // ('twitter', 'instagram', 'xiaohongshu') and a per-account-monitored
-      // source ('twitter_openai', 'instagram_nasa', 'xiaohongshu_123', ...) —
-      // viewing "by source" should show both, not just whichever mode happened
-      // to produce a given item. wechat_mp/wechat_channels/tiktok are
-      // account-monitoring-only (no bare row is ever created) and reddit is
-      // prefix-only — included here too since the bare-match half of the OR
-      // is simply never hit for those, which is harmless and keeps this one
-      // rule uniform instead of several near-duplicates.
-      const PREFIX_GROUP_SOURCES = new Set(['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels', 'reddit']);
-      if (PREFIX_GROUP_SOURCES.has(source)) {
-        andConditions.push({ OR: [{ source }, { source: { startsWith: `${source}_` } }] });
-      } else {
-        where.source = source;
-      }
+      // See buildSourceFilter's own doc comment for why the monitored-accounts
+      // sentinel needs a live MonitoredAccount lookup rather than a string match.
+      const monitoredAccounts =
+        source === MONITORED_ACCOUNTS_FILTER
+          ? await this.prisma.monitoredAccount.findMany({ select: { platform: true, handle: true } })
+          : [];
+      const { whereSource, andCondition } = buildSourceFilter(source, monitoredAccounts);
+      if (whereSource !== undefined) where.source = whereSource;
+      if (andCondition) andConditions.push(andCondition);
     }
     if (importance) where.importance = importance;
     if (keywordId) where.keywordId = keywordId;

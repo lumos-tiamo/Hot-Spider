@@ -12,7 +12,6 @@ import { KuaishouTikHubAdapter } from '../tikhub/adapters/kuaishou.tikhub.adapte
 import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter';
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
 import { BilibiliTikHubAdapter } from '../tikhub/adapters/bilibili.tikhub.adapter';
-import { TwitterSourceService } from '../twitter-scraper/twitter-source.service';
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
@@ -87,7 +86,6 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
     private readonly twitterAdapter: TwitterTikHubAdapter,
-    private readonly twitterSourceService: TwitterSourceService,
     private readonly weiboAdapter: WeiboTikHubAdapter,
     private readonly douyinAdapter: DouyinTikHubAdapter,
     private readonly xiaohongshuAdapter: XiaohongshuTikHubAdapter,
@@ -429,11 +427,14 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     this.logger.log(`🐦 Fetching ${X_ACCOUNTS.length} X accounts...`);
 
     // Pull last tweets in parallel — twitterapi.io's RateLimiter inside TwitterService serializes them.
-    // Goes through TwitterSourceService (TikHub, falling back to the twscrape
-    // scraper sidecar when TikHub is degraded) — see server/src/twitter-scraper/.
+    // TikHub-only, deliberately not TwitterSourceService — the scraper
+    // fallback's account pool (currently 1 colleague-contributed account) can't
+    // sustain this list's volume on top of MonitoredAccountsService's own
+    // fallback traffic; concurrent load from both was timing out the scraper
+    // for everyone. Scoped to monitored accounts only (see project decision).
     const settled = await Promise.allSettled(
       X_ACCOUNTS.map(async (acc) => {
-        const tweets = await this.twitterSourceService.fetchUserPosts(acc.username);
+        const tweets = await this.twitterAdapter.fetchUserPosts(acc.username);
         return tweets.map(t => ({ tweet: t, account: acc }));
       }),
     );

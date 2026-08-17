@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { HotspotGateway } from '../gateway/hotspot.gateway';
-import { ScoringService } from '../services/scoring.service';
 import { TwitterTikHubAdapter } from '../tikhub/adapters/twitter.tikhub.adapter';
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
 import { XiaohongshuTikHubAdapter } from '../tikhub/adapters/xiaohongshu.tikhub.adapter';
@@ -17,6 +16,7 @@ import { tokenizeTitle } from '../utils/title-cluster';
 import { flagViralTweets, type ViralCandidate } from '../scheduler/virality';
 import { parseMedia } from '../utils/parse-media';
 import { monitoredAccountSource } from './source-key';
+import { buildMonitoredAccountScoring } from './monitored-account-scoring';
 
 export const MONITORABLE_PLATFORMS = ['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels'] as const;
 export type MonitorablePlatform = (typeof MONITORABLE_PLATFORMS)[number];
@@ -44,7 +44,6 @@ export class MonitoredAccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: HotspotGateway,
-    private readonly scoringService: ScoringService,
     private readonly twitterAdapter: TwitterTikHubAdapter,
     private readonly twitterSourceService: TwitterSourceService,
     private readonly instagramAdapter: InstagramTikHubAdapter,
@@ -292,9 +291,11 @@ export class MonitoredAccountsService {
       const slice = newItems.slice(i, i + INGEST_CONCURRENCY);
       const sliceSources = slice.map((it) => monitoredAccountSource(it.account.platform, it.account.handle));
 
-      const scorings = await Promise.all(
-        slice.map((it) => this.scoringService.score(it.item.title, it.item.content, TIER, undefined, it.item.publishedAt)),
-      );
+      // Not this.scoringService.score() — that pipeline judges "AI-industry
+      // relevance", which would zero out a crypto/finance monitored account's
+      // content regardless of how substantial the post is. See
+      // buildMonitoredAccountScoring's doc comment for the full reasoning.
+      const scorings = slice.map((it) => buildMonitoredAccountScoring(it.item.title));
 
       const clusterTokens = slice.map((it) => tokenizeTitle(it.item.title));
       const keys = slice.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
