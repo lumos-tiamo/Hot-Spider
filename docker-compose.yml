@@ -21,11 +21,23 @@ services:
       - "3001:3001"
     volumes:
       - ./server/data:/app/data
+    env_file:
+      # Loads every var the server actually reads (TIKHUB_API_KEY, CLIENT_URL,
+      # SMTP_*, AI_MAX_*, etc.) straight from the same .env used for local dev —
+      # the explicit `environment:` list below only overrides what must differ
+      # inside the container (DB path, container-to-container origin).
+      - ./server/.env
     environment:
       - DATABASE_URL=file:./data/dev.db
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
       - MODEL_NAME=${MODEL_NAME:-qwen-coder-turbo}
+      # server/.env's CLIENT_URL is dev-oriented (http://localhost:3000, the
+      # unbundled Next dev server's own port) — wrong for this compose setup,
+      # where nginx fronts everything on :80 and :3001 is also exposed
+      # directly on the host. Override so CORS matches how this stack is
+      # actually reachable; set CLIENT_URL in the shell/root .env to override
+      # again for a real domain.
+      - CLIENT_URL=${CLIENT_URL:-http://localhost}
     restart: unless-stopped
 
   nginx:
