@@ -276,7 +276,7 @@ export interface TwitterScraperAccount {
 }
 
 export const twitterScraperApi = {
-  listAccounts: () => request<{ accounts: TwitterScraperAccount[] }>('/twitter-scraper/accounts'),
+  listAccounts: () => request<TwitterScraperAccount[]>('/twitter-scraper/accounts'),
 
   addAccount: (data: { username: string; authToken: string; ct0: string }) =>
     request<{ username: string; status: string }>('/twitter-scraper/accounts', {

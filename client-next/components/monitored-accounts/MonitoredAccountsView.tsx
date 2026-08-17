@@ -1,11 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Users, Loader2, Plus, Trash2, RefreshCw, Flame, ChevronDown, ChevronUp, History } from 'lucide-react';
 import { monitoredAccountsApi, type MonitoredAccount } from '../../services/api';
 import type { Hotspot } from '../../types';
 import { getSourceIcon } from '../../lib/sourceMeta';
-import { relativeTime } from '../../utils/relativeTime';
+import { HotspotCard } from '../hotspot/HotspotCard';
 import { cn } from '../../lib/utils';
 
 const MONITORABLE_PLATFORMS: { value: string; label: string; handleHint: string }[] = [
@@ -16,12 +15,6 @@ const MONITORABLE_PLATFORMS: { value: string; label: string; handleHint: string 
   { value: 'wechat_mp', label: '微信公众号', handleHint: 'gh_ 开头的账号 ID（在文章链接/后台可查）' },
   { value: 'wechat_channels', label: '微信视频号', handleHint: 'v2_...@finder 格式的 finder ID' },
 ];
-
-const VIRAL_REASON_LABEL: Record<string, string> = {
-  relative_threshold: '互动量远超该账号近期平均水平',
-  top_n: '本轮抓取中互动量排名靠前',
-  both: '互动量远超平均水平且排名靠前',
-};
 
 export function MonitoredAccountsView() {
   const [accounts, setAccounts] = useState<MonitoredAccount[] | null>(null);
@@ -356,33 +349,12 @@ export function MonitoredAccountsView() {
                             ) : !postsState || postsState.length === 0 ? (
                               <p className="text-xs text-[var(--text-muted)]">还没有抓取到内容，试试「立即轮询」</p>
                             ) : (
-                              postsState.map((post) => (
-                                <Link
-                                  key={post.id}
-                                  href={post.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block px-3 py-2 rounded-lg bg-[var(--bg-hover)]/50 hover:bg-[var(--bg-hover)] transition-colors"
-                                >
-                                  <div className="flex items-start gap-1.5">
-                                    {post.isViral && (
-                                      <span
-                                        title={post.viralReason ? VIRAL_REASON_LABEL[post.viralReason] : '爆帖'}
-                                        className="shrink-0 mt-0.5"
-                                      >
-                                        <Flame className="w-3.5 h-3.5 text-orange-400" />
-                                      </span>
-                                    )}
-                                    <p className="text-sm text-[var(--text-primary)] line-clamp-2">{post.title}</p>
-                                  </div>
-                                  <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] mt-1">
-                                    {post.publishedAt && <span>{relativeTime(post.publishedAt)}</span>}
-                                    {typeof post.likeCount === 'number' && <span>♥ {post.likeCount}</span>}
-                                    {typeof post.retweetCount === 'number' && post.retweetCount > 0 && (
-                                      <span>↺ {post.retweetCount}</span>
-                                    )}
-                                  </div>
-                                </Link>
+                              // Full HotspotCard (AI 改写 + 媒体预览/播放/下载), same as
+                              // the main 热点雷达 feed — was a bare title+counts link
+                              // before; upgraded so monitored-account posts get the
+                              // same feature set as everywhere else.
+                              postsState.map((post, idx) => (
+                                <HotspotCard key={post.id} hotspot={post} index={idx} disableEntrance />
                               ))
                             )}
                           </div>

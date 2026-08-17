@@ -39,8 +39,15 @@ export class TwitterScraperAdapter {
   }
 
   async listAccounts(): Promise<TwitterScraperAccount[]> {
-    const response = await axios.get<TwitterScraperAccountsResponse>(`${this.baseUrl()}/accounts`, { timeout: TIMEOUT_MS });
-    return response.data.accounts;
+    try {
+      const response = await axios.get<TwitterScraperAccountsResponse>(`${this.baseUrl()}/accounts`, { timeout: TIMEOUT_MS });
+      return response.data.accounts;
+    } catch {
+      // Sidecar unreachable (not running, e.g. local `pnpm run dev` without
+      // Docker) — degrade to empty like every other method here, rather than
+      // 500ing the Settings page's account-pool list.
+      return [];
+    }
   }
 
   /**

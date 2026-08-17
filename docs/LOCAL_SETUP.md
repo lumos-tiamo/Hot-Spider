@@ -19,8 +19,8 @@
 ## 第一步：克隆项目
 
 ```bash
-git clone https://github.com/zenitlab/ai-hot-radar.git
-cd ai-hot-radar
+git clone https://github.com/lumos-tiamo/Hot-Spider.git
+cd Hot-Spider
 ```
 
 > 如果 GitHub 访问较慢，可以在 Gitee 上导入仓库后克隆。
@@ -29,7 +29,7 @@ cd ai-hot-radar
 
 ## 第二步：获取 API Key
 
-项目需要 **1 个必需的 API Key**，另外 2 个为可选。
+项目需要 **2 个 API Key**（AI + TikHub），另外 2 个是可选功能。
 
 ### ✅ 必需：AI API Key（兼容 OpenAI 协议）
 
@@ -42,13 +42,17 @@ cd ai-hot-radar
 
 任选一家注册并创建 API Key 即可。配置时需要同时填写 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`MODEL_NAME` 三项（参考 `.env.example` 的注释）。
 
-### 🔧 可选：Twitter API Key
+### ✅ 必需：TikHub API Key
 
-配置后可以从 Twitter/X 获取国际热点信息，不配置也不影响其他信息源。
+多平台热点抓取的主数据源——Twitter/X、微博、抖音、B站、小红书、知乎、快手、YouTube、Instagram、TikTok、微信公众号/视频号都走这一个 key。不填的话，除 RSS/HackerNews/Reddit 之外的来源都会报余额不足/未配置错误。
 
-1. 打开 [https://twitterapi.io/](https://twitterapi.io/)，注册并登录
-2. 进入 [Dashboard](https://twitterapi.io/dashboard)
+1. 打开 [https://user.tikhub.io/dashboard/api-marketplace](https://user.tikhub.io/dashboard/api-marketplace)，注册并登录
+2. 按调用计费，新用户通常有一些免费额度可以先跑起来试试
 3. 复制你的 API Key
+
+### 🔧 可选：Twitter 抓取兜底
+
+TikHub 额度耗尽或不可用时，用一个独立的 twscrape 服务作为 Twitter 数据的备用来源（需要同事贡献自己的小号 cookie）。默认关闭，配置方式见本文档「第六步」之后的「Twitter 抓取兜底（可选）」小节，不影响其他功能的正常使用。
 
 ### 🔧 可选：邮件通知
 
@@ -84,16 +88,18 @@ OPENAI_API_KEY=your_api_key_here
 OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 MODEL_NAME=qwen-coder-turbo
 
-# 🔧 选填：Twitter API（不填则不抓取 Twitter 数据）
-TWITTER_API_KEY=你的twitter_api_key
+# ✅ 必填：TikHub（多平台热点抓取的主数据源）
+TIKHUB_API_KEY=你的tikhub_api_key
 
-# 🔧 选填：邮件通知（不填则不发送邮件，不影响使用）
-SMTP_HOST=smtp.qq.com
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=你的邮箱@qq.com
-SMTP_PASS=你的授权码
-NOTIFY_EMAIL=接收通知的邮箱@example.com
+# 🔧 选填：邮件通知——默认注释掉即可（不发邮件，不影响使用）。真要用的话取消
+# 注释并填真实值；千万别留占位符字符串"以防万一"，非空值会被当成"已配置"，
+# 代码会真的尝试连接再失败。
+# SMTP_HOST=smtp.qq.com
+# SMTP_PORT=465
+# SMTP_SECURE=true
+# SMTP_USER=你的邮箱@qq.com
+# SMTP_PASS=你的授权码
+# NOTIFY_EMAIL=接收通知的邮箱@example.com
 ```
 
 > ⚠️ **注意**：`.env` 文件包含敏感信息，已被 `.gitignore` 排除，不会提交到代码仓库。
@@ -175,6 +181,23 @@ pnpm run dev
 - Local:   http://localhost:3000
 ```
 
+### 🔧 Twitter 抓取兜底（可选，第三个终端）
+
+只有想在本地测试"TikHub 不可用时自动切到 twscrape 抓取"这个功能时才需要——不需要就跳过这一步，不影响其他任何功能。
+
+```bash
+# 第一次：装依赖（创建 venv）
+cd twitter-scraper
+./setup.sh
+
+# 之后每次启动，另开一个终端：
+./dev.sh
+```
+
+看到 `Uvicorn running on http://0.0.0.0:8000` 表示启动成功。然后在 `server/.env` 里取消注释 `TWITTER_SCRAPER_URL=http://localhost:8000` 这一行（如果 8000 端口被占用，`PORT=8001 ./dev.sh` 换个端口，`.env` 里也改成对应端口），重启后端。最后在前端「设置」页打开「Twitter 抓取兜底」开关，就可以在那里贴同事的小号 cookie 了。
+
+> 这一步是给本地开发/测试用的裸进程方式。用 `docker compose up -d` 部署时不需要做这些——`twitter-scraper` 是 compose 里的第四个容器，会自动跟着一起起来。
+
 
 
 ## 第七步：访问项目
@@ -218,11 +241,13 @@ npx prisma generate
 2. 关键词太冷门 → 尝试更热门的关键词，如 "AI"、"ChatGPT"
 3. 网络问题导致搜索引擎爬虫失败 → 检查终端日志中是否有报错信息
 
-### Q4：Twitter 信息源没有数据
+### Q4：Twitter（或微博/抖音/B站等）信息源没有数据
 
-**原因**：未配置 Twitter API Key，这是可选配置。
+**原因**：`TIKHUB_API_KEY` 未配置，或 TikHub 账户余额不足——TikHub 返回的错误会被静默吞掉，日志里看不出明显区别，容易误以为是没数据而不是配置/欠费问题。
 
-**解决**：在 `.env` 中填入 `TWITTER_API_KEY`，然后重启后端。不配置也不影响其他信息源（Bing、HackerNews、B 站等）的正常使用。
+**解决**：确认 `.env` 里 `TIKHUB_API_KEY` 已填，登录 [TikHub 控制台](https://user.tikhub.io/dashboard/api-marketplace) 确认余额充足，重启后端。RSS/HackerNews/Reddit 这几个来源不受影响。
+
+如果 TikHub 暂时用不了但又不想等，可以打开「Twitter 抓取兜底」（见上文「第六步」之后的说明），让同事贡献小号 cookie 顶上去。
 
 ### Q5：`npx prisma db push` 报错
 
@@ -268,3 +293,4 @@ npx prisma studio
 | 后端 API | 3001 | Express + Socket.io |
 | 前端页面 | 3000 | Next.js 开发服务器 |
 | Prisma Studio | 5555 | 数据库可视化（可选） |
+| Twitter 抓取兜底 | 8000 | twitter-scraper sidecar（可选，见「Twitter 抓取兜底」一节） |

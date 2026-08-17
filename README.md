@@ -118,6 +118,8 @@ cd client-next && pnpm run dev   # http://localhost:3000
 | 后端 API      | http://localhost:3001            |
 | Prisma Studio | `cd server && npx prisma studio` |
 
+> 想在本地（不用 Docker）测试「Twitter 抓取兜底」功能？需要额外起第三个终端，见 [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md#-twitter-抓取兜底可选第三个终端)。默认关闭，不需要就跳过。
+
 ## 四、项目结构
 
 ```

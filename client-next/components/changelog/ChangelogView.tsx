@@ -15,6 +15,26 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-08-17",
+    tag: "feature",
+    items: [
+      "🐦 新增 Twitter 抓取兜底：TikHub 额度耗尽或熔断跳闸时，自动切换到独立的 twscrape 抓取服务，由同事各自贡献一个小号组成账号池，避免 Twitter 监控因为 TikHub 单点故障整体中断",
+      "⚙️ 设置页新增「Twitter 抓取兜底」卡片：开关 + 账号池管理（贴 cookie 添加、查看在线/异常状态、一键移除），默认关闭，不影响现有行为",
+    ],
+  },
+  {
+    date: "2026-08-14",
+    tag: "feature",
+    items: [
+      "🧩 新增 CocoLoop Skill 热榜作为趋势来源",
+      "🔌 新增 MCP Server，作为 Skill / RSS / REST API 之外的第 4 种 Agent 接入方式",
+      "⏮️ 监控账号新增「历史回溯」：一次性拉取账号过去的历史发帖，不用只能从添加那一刻起监控",
+      "🎬 Bilibili 数据源迁移到 TikHub 适配器，替换掉原来不稳定的直接爬取方式",
+      "💬 Twitter 新增评论抓取能力；知乎/微博/B站/小红书/抖音/快手等来源的权威度加权改为按平台差异化，不再一刀切",
+      "🕸️ 实体关系图谱接口加了节点数量上限，避免热点关键词多了之后图谱无限膨胀",
+    ],
+  },
+  {
     date: "2026-08-14",
     tag: "feature",
     items: [
@@ -116,8 +136,10 @@ export function ChangelogView() {
         <div className="absolute left-2 top-2 bottom-2 w-px bg-[var(--card-border)]" />
 
         <ul className="space-y-6">
-          {CHANGELOG.map((entry) => (
-            <li key={entry.date} className="relative pl-8">
+          {CHANGELOG.map((entry, i) => (
+            // Index, not entry.date — several entries legitimately share the
+            // same ship date, and entry.date alone isn't unique across them.
+            <li key={i} className="relative pl-8">
               {/* dot */}
               <span className="absolute left-[3px] top-2 w-2.5 h-2.5 rounded-full bg-[var(--accent-blue)] dark:bg-blue-500 ring-4 ring-[var(--bg-base)]" />
 

@@ -76,6 +76,13 @@ describe('TwitterScraperAdapter account pool management', () => {
     expect(accounts).toEqual([{ username: 'bob', active: true, last_used: null, error_msg: null }]);
   });
 
+  it('degrades to an empty list when the sidecar is unreachable (e.g. local dev without Docker)', async () => {
+    mockedAxios.get = vi.fn().mockRejectedValue(new Error('getaddrinfo ENOTFOUND twitter-scraper'));
+    const adapter = new TwitterScraperAdapter();
+
+    expect(await adapter.listAccounts()).toEqual([]);
+  });
+
   it('addAccount posts the cookie fields and never returns them', async () => {
     mockedAxios.post = vi.fn().mockResolvedValue({ data: { username: 'bob', status: 'ok' } });
     const adapter = new TwitterScraperAdapter();

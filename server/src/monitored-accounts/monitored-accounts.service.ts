@@ -15,6 +15,7 @@ import type { MonitoredAccount } from '@prisma/client';
 import { getAuthorityScore, resolveClusterKey, type ClusterClaim } from '../utils/authority';
 import { tokenizeTitle } from '../utils/title-cluster';
 import { flagViralTweets, type ViralCandidate } from '../scheduler/virality';
+import { parseMedia } from '../utils/parse-media';
 import { monitoredAccountSource } from './source-key';
 
 export const MONITORABLE_PLATFORMS = ['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels'] as const;
@@ -175,11 +176,15 @@ export class MonitoredAccountsService {
     const account = await this.prisma.monitoredAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('monitored account not found');
     const source = monitoredAccountSource(account.platform, account.handle);
-    return this.prisma.hotspot.findMany({
+    const rows = await this.prisma.hotspot.findMany({
       where: { source },
       orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
       take: limit,
     });
+    // Without this, `media` reaches the frontend as a raw JSON string instead
+    // of an array — harmless while this feed only rendered title/counts, but
+    // HotspotCard (now used here too) unconditionally calls .map() on it.
+    return rows.map(parseMedia);
   }
 
   /**

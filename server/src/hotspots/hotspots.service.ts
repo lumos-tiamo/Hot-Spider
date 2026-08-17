@@ -8,19 +8,7 @@ import { aggregateHeatmapRows, type HeatmapCell, type HeatmapRow } from './heatm
 import { aggregateTopicRows, type TopicCell, type TopicRow } from './topics';
 import { RewriteService } from './rewrite.service';
 import type { TweetContext } from './rewrite-prompt';
-
-/**
- * Parse the JSON-stringified `media` column back into an object array so the
- * frontend doesn't have to JSON.parse it. Mutates a shallow copy.
- */
-function parseMedia<T extends { media?: string | null }>(h: T): T & { media?: any[] | null } {
-  if (!h.media) return h as any;
-  try {
-    return { ...h, media: JSON.parse(h.media) };
-  } catch {
-    return { ...h, media: null };
-  }
-}
+import { parseMedia } from '../utils/parse-media';
 
 /**
  * Within each cluster, push video sources (bilibili) to the bottom of their group.

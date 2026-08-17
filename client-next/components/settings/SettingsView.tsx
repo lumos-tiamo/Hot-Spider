@@ -35,7 +35,7 @@ export function SettingsView() {
 
   useEffect(() => {
     settingsApi.getAll().then(setSettings).catch(() => setSettings([]));
-    twitterScraperApi.listAccounts().then((r) => setTwitterAccounts(r.accounts)).catch(() => setTwitterAccounts([]));
+    twitterScraperApi.listAccounts().then(setTwitterAccounts).catch(() => setTwitterAccounts([]));
   }, []);
 
   const apiKeySetting = settings?.find((s) => s.key === 'tikhub_api_key');
@@ -78,8 +78,7 @@ export function SettingsView() {
         authToken: newAuthToken.trim(),
         ct0: newCt0.trim(),
       });
-      const listResult = await twitterScraperApi.listAccounts();
-      setTwitterAccounts(listResult.accounts);
+      setTwitterAccounts(await twitterScraperApi.listAccounts());
       setNewUsername('');
       setNewAuthToken('');
       setNewCt0('');

@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-
-function parseMedia<T extends { media?: string | null }>(h: T): T & { media?: any[] | null } {
-  if (!h.media) return h as any;
-  try { return { ...h, media: JSON.parse(h.media) }; } catch { return { ...h, media: null }; }
-}
+import { parseMedia } from '../utils/parse-media';
 
 @Injectable()
 export class AgentService {
