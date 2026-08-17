@@ -38,6 +38,22 @@ services:
       # actually reachable; set CLIENT_URL in the shell/root .env to override
       # again for a real domain.
       - CLIENT_URL=${CLIENT_URL:-http://localhost}
+      # Reached purely via Docker's internal DNS (container name = hostname on
+      # the default compose network) — no host port, no nginx route needed.
+      - TWITTER_SCRAPER_URL=http://twitter-scraper:8000
+    depends_on:
+      - twitter-scraper
+    restart: unless-stopped
+
+  # Twitter fallback: a small Python/twscrape service, separate from TikHub,
+  # with its own account pool (each colleague registers their own throwaway
+  # account's cookie via the Settings page). See twitter-scraper/ and
+  # docs/DEPLOY.md. Off by default (twitter_scraper_enabled setting) — this
+  # container is harmless to run even when nobody's registered an account yet.
+  twitter-scraper:
+    build: ./twitter-scraper
+    volumes:
+      - ./twitter-scraper/data:/app/data
     restart: unless-stopped
 
   nginx:

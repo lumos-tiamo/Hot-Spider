@@ -23,6 +23,11 @@ export const KNOWN_SETTINGS: Record<string, boolean> = {
   tikhub_platform_wechat_mp_enabled: false,
   tikhub_platform_wechat_channels_enabled: false,
   tikhub_platform_tiktok_enabled: false,
+  // Twitter fallback: when true, TwitterSourceService also tries the
+  // twscrape-based scraper sidecar (server/src/twitter-scraper/) once TikHub's
+  // twitter circuit trips or a call genuinely fails. Off by default — zero
+  // behavior change unless a team explicitly opts in.
+  twitter_scraper_enabled: false,
 };
 
 export interface SettingOut {

@@ -265,6 +265,29 @@ export const monitoredAccountsApi = {
     request<void>(`/monitored-accounts/${id}`, { method: 'DELETE' }),
 };
 
+// Twitter scraper fallback — colleagues each register their own throwaway
+// account's cookie into the sidecar's account pool (server/src/twitter-scraper/),
+// so Twitter monitoring keeps working via twscrape when TikHub is degraded.
+export interface TwitterScraperAccount {
+  username: string;
+  active: boolean;
+  last_used: string | null;
+  error_msg: string | null;
+}
+
+export const twitterScraperApi = {
+  listAccounts: () => request<{ accounts: TwitterScraperAccount[] }>('/twitter-scraper/accounts'),
+
+  addAccount: (data: { username: string; authToken: string; ct0: string }) =>
+    request<{ username: string; status: string }>('/twitter-scraper/accounts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  removeAccount: (username: string) =>
+    request<void>(`/twitter-scraper/accounts/${username}`, { method: 'DELETE' }),
+};
+
 // Manual trigger
 export const triggerHotspotCheck = () =>
   request<{ message: string; isScanning: boolean; lastScanStartedAt?: string; lastScanFinishedAt?: string }>(

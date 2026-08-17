@@ -1,6 +1,6 @@
 # 🚀 生产部署指南
 
-用 Docker 把 Hot Spider 部署到自己的服务器，或者同事各自本地跑一份。整套栈是 **三个容器**：`client`（Next.js 前端）、`server`（NestJS 后端）、`nginx`（反向代理，统一暴露 80 端口），全部由根目录的 `docker-compose.yml` 一次性拉起——**不需要**额外配置宿主机 nginx / 宝塔面板。
+用 Docker 把 Hot Spider 部署到自己的服务器，或者同事各自本地跑一份。整套栈是 **四个容器**：`client`（Next.js 前端）、`server`（NestJS 后端）、`nginx`（反向代理，统一暴露 80 端口）、`twitter-scraper`（可选的 Twitter 抓取兜底，TikHub 额度耗尽时的备用数据源，纯容器间调用、不发布端口），全部由根目录的 `docker-compose.yml` 一次性拉起——**不需要**额外配置宿主机 nginx / 宝塔面板。
 
 > 这条部署路径已经完整验证过：本地构建过 `server`/`client` 镜像，起过完整三容器栈，确认 TikHub key 正确注入容器、nginx 正确代理前端页面和 `/api/` 请求、调度器正常抓取入库。
 
@@ -32,7 +32,7 @@ vim server/.env
 docker compose up -d
 
 # 4. 验证
-docker compose ps                              # 三个容器都应显示 Up
+docker compose ps                              # 四个容器都应显示 Up
 curl -s http://localhost/ -o /dev/null -w '%{http_code}\n'          # 预期 200 或 307（重定向到 /curated）
 curl -s http://localhost/api/health                                  # 预期 {"status":"ok",...}
 curl -s http://localhost/api/hotspots | head -c 200                  # 预期真实 JSON 数据
@@ -63,6 +63,16 @@ SQLite 数据库通过 `./server/data` 挂载到宿主机（容器内路径是 `
 每人在自己电脑上装 Docker Desktop，重复"首次部署"同样的四步，访问 `http://localhost` 即可。因为只跑在本机、不对外暴露，**不需要额外鉴权**。
 
 **⚠️ 但要注意成本**：调度器是 `@Cron('0 */10 8-23 * * *')`（早 8 点到晚 11 点每 10 分钟一次，凌晨降频到每小时），而且是**每个运行实例各自轮询**，不是共享一份结果。5 个同事各自本地跑，就是 5 份独立调度器同时打 TikHub，调用量是单机部署的 5 倍。如果大家共用同一个 `TIKHUB_API_KEY`，这个倍数会直接体现在余额消耗速度上。临时体验/试用没问题；长期高频使用建议走方式一的共享部署，只有一个调度器在跑。
+
+## 🐦 Twitter 抓取兜底（可选）
+
+`twitter-scraper` 容器是一个独立于 TikHub 的 Twitter 数据源——基于 `twscrape`（跟 X-Spider 用的同一个库，但账号池完全独立），TikHub 的 Twitter 熔断跳闸或调用失败时自动降级过去。默认关闭，打开方式：
+
+1. 打开前端「设置」页，找到「Twitter 抓取兜底」卡片，开启开关。
+2. 每个愿意贡献的同事：用小号登录 x.com，从浏览器 DevTools → Application → Cookies 里复制 `auth_token` 和 `ct0` 两个值，在同一张卡片里填用户名+这两个值提交。
+3. 账号池是所有同事共享的（跟部署方式一样，共享服务器 = 共享池子，各自本地部署 = 各自单独一个池子）——池子里账号越多，单个账号被限流/封号的影响就越小。
+
+这个容器本身不需要任何配置就能起来（没注册账号时功能就是空转，不影响其他容器）。小号 cookie 存在 `./twitter-scraper/data/accounts.db`，跟主数据库分开，不走 `update.sh` 的备份流程——账号被封/过期直接在设置页重新提交一次同样的用户名即可修复，不需要额外恢复步骤。
 
 ## 🔄 更新到最新代码
 

@@ -14,11 +14,14 @@ cd "$(dirname "$0")"
 TARGET="${1:-all}"
 
 echo "==> Backing up SQLite database"
-if [ -f ./data/dev.db ]; then
-  mkdir -p ./data/backups
-  cp ./data/dev.db "./data/backups/dev.db.$(date +%Y%m%d-%H%M%S)"
+# Real path is server/data/dev.db (docker-compose.yml mounts ./server/data ->
+# /app/data) — this used to check ./data/dev.db, a path that's never existed,
+# so the backup step silently no-op'd on every single deploy.
+if [ -f ./server/data/dev.db ]; then
+  mkdir -p ./server/data/backups
+  cp ./server/data/dev.db "./server/data/backups/dev.db.$(date +%Y%m%d-%H%M%S)"
   # keep only the last 10 backups
-  ls -1t ./data/backups/dev.db.* 2>/dev/null | tail -n +11 | xargs -r rm -f
+  ls -1t ./server/data/backups/dev.db.* 2>/dev/null | tail -n +11 | xargs -r rm -f
 fi
 
 echo "==> Pulling latest code"

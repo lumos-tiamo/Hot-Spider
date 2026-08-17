@@ -85,6 +85,30 @@ export class TwitterTikHubAdapter {
   }
 
   /**
+   * Same fetch as fetchUserPosts, but distinguishes "call succeeded, genuinely
+   * no new posts" (`ok: true, items: []`) from "the call itself failed" (402,
+   * open circuit, disabled platform — `ok: false`), instead of collapsing both
+   * into an indistinguishable empty array. Added for TwitterSourceService's
+   * fallback decision (server/src/twitter-scraper/), which needs to know
+   * *why* TikHub came back empty before deciding whether to also try the
+   * scraper sidecar. fetchUserPosts itself is left untouched — its other
+   * callers don't need this distinction and its swallow-to-[] contract stays
+   * exactly as tested above.
+   */
+  async fetchUserPostsWithStatus(handle: string): Promise<{ items: SearchResult[]; ok: boolean }> {
+    try {
+      const data = await this.client.get<TikHubUserPostTweetData>(
+        '/api/v1/twitter/web/fetch_user_post_tweet',
+        { screen_name: handle },
+        PLATFORM,
+      );
+      return { ok: true, items: (data.timeline ?? []).map(mapTikHubTweetToSearchResult) };
+    } catch {
+      return { ok: false, items: [] };
+    }
+  }
+
+  /**
    * One page of a user's timeline, for historical backfill — same endpoint as
    * fetchUserPosts, plus the `cursor` param it already accepts (confirmed live,
    * 2026-08-14: TikHubUserPostTweetData.next_cursor). Pass the previous call's

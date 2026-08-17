@@ -8,6 +8,7 @@ import { XiaohongshuTikHubAdapter } from '../tikhub/adapters/xiaohongshu.tikhub.
 import { TiktokTikHubAdapter } from '../tikhub/adapters/tiktok.tikhub.adapter';
 import { WechatMpTikHubAdapter } from '../tikhub/adapters/wechat-mp.tikhub.adapter';
 import { WechatChannelsTikHubAdapter } from '../tikhub/adapters/wechat-channels.tikhub.adapter';
+import { TwitterSourceService } from '../twitter-scraper/twitter-source.service';
 import type { PagedSearchResult, SearchResult } from '../types';
 import type { SourceTier } from '../rss-feeds/feeds.config';
 import type { MonitoredAccount } from '@prisma/client';
@@ -44,6 +45,7 @@ export class MonitoredAccountsService {
     private readonly gateway: HotspotGateway,
     private readonly scoringService: ScoringService,
     private readonly twitterAdapter: TwitterTikHubAdapter,
+    private readonly twitterSourceService: TwitterSourceService,
     private readonly instagramAdapter: InstagramTikHubAdapter,
     private readonly xiaohongshuAdapter: XiaohongshuTikHubAdapter,
     private readonly tiktokAdapter: TiktokTikHubAdapter,
@@ -125,6 +127,11 @@ export class MonitoredAccountsService {
     const account = await this.prisma.monitoredAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('monitored account not found');
 
+    // twitter here is deliberately still TikHub-only, not TwitterSourceService —
+    // twscrape's cursor-paged history isn't implemented in the scraper sidecar
+    // (see project plan). During a TikHub outage this manual "历史回溯" action
+    // will keep returning nothing for Twitter accounts; only the regular
+    // scheduled poll (ingestAccounts, below) has a scraper fallback.
     const pageAdapterMap: Record<string, (handle: string, cursor?: string) => Promise<PagedSearchResult>> = {
       twitter: (h, c) => this.twitterAdapter.fetchUserPostsPage(h, c),
       instagram: (h, c) => this.instagramAdapter.fetchUserPostsPage(h, c),
@@ -188,7 +195,10 @@ export class MonitoredAccountsService {
     if (accounts.length === 0) return { created: 0, viralCount: 0 };
 
     const adapterMap: Record<string, (handle: string) => Promise<SearchResult[]>> = {
-      twitter: (h) => this.twitterAdapter.fetchUserPosts(h),
+      // Goes through TwitterSourceService (TikHub, falling back to the
+      // twscrape scraper sidecar when TikHub is degraded) rather than the raw
+      // adapter directly — see server/src/twitter-scraper/.
+      twitter: (h) => this.twitterSourceService.fetchUserPosts(h),
       instagram: (h) => this.instagramAdapter.fetchUserPosts(h),
       xiaohongshu: (h) => this.xiaohongshuAdapter.fetchUserPosts(h),
       tiktok: (h) => this.tiktokAdapter.fetchUserPosts(h),

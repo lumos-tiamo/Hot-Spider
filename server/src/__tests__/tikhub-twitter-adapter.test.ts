@@ -78,6 +78,40 @@ describe('TwitterTikHubAdapter.fetchUserPosts', () => {
   });
 });
 
+describe('TwitterTikHubAdapter.fetchUserPostsWithStatus', () => {
+  it('returns ok:true with the mapped items on success, even when the timeline is empty', async () => {
+    const get = vi.fn(async (path: string, params: Record<string, unknown>) => {
+      expect(path).toBe('/api/v1/twitter/web/fetch_user_post_tweet');
+      expect(params.screen_name).toBe('OpenAI');
+      return { status: 'ok', timeline: [] };
+    });
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+
+    const result = await adapter.fetchUserPostsWithStatus('OpenAI');
+
+    expect(result).toEqual({ ok: true, items: [] });
+  });
+
+  it('returns ok:true with mapped items when the timeline has posts', async () => {
+    const get = vi.fn(async () => ({ status: 'ok', timeline: [LOW_QUALITY_TWEET] }));
+    const adapter = new TwitterTikHubAdapter({ get } as unknown as TikHubClient);
+
+    const result = await adapter.fetchUserPostsWithStatus('OpenAI');
+
+    expect(result.ok).toBe(true);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].sourceId).toBe('2');
+  });
+
+  it('returns ok:false (not a thrown error) when the underlying call fails, e.g. a 402 or open circuit', async () => {
+    const adapter = new TwitterTikHubAdapter(fakeClient(() => { throw new Error('HTTP 402: insufficient balance'); }));
+
+    const result = await adapter.fetchUserPostsWithStatus('OpenAI');
+
+    expect(result).toEqual({ ok: false, items: [] });
+  });
+});
+
 describe('TwitterTikHubAdapter.fetchComments', () => {
   it('fetches a tweet\'s top comments and maps every item without quality filtering', async () => {
     const get = vi.fn(async (path: string, params: Record<string, unknown>) => {

@@ -171,15 +171,18 @@ curl http://localhost:3001/aihot-skill
 
 ### 架构
 
-根目录 `docker-compose.yml` 一次性拉起三个容器，自带反向代理，**不需要额外配置宿主机 nginx**：
+根目录 `docker-compose.yml` 一次性拉起四个容器，自带反向代理，**不需要额外配置宿主机 nginx**：
 
 ```
 访问方 → nginx 容器(:80)
            ├─ /              → client 容器(:3000)  Next.js
            ├─ /api/、/socket.io/ → server 容器(:3001)  NestJS
+                                        │
+                                        └─ 内部调用 → twitter-scraper 容器(:8000)
+                                           （可选，TikHub 额度耗尽时的 Twitter 抓取兜底）
 ```
 
-SQLite 数据库通过 `./server/data` 挂载到宿主机，容器重建/更新不丢数据。这条路径（`git clone` → 填 `.env` → `docker compose up -d`）已经完整构建镜像、跑通三容器联调验证过。
+SQLite 数据库通过 `./server/data` 挂载到宿主机，容器重建/更新不丢数据。这条路径（`git clone` → 填 `.env` → `docker compose up -d`）已经完整构建镜像、跑通联调验证过。`twitter-scraper` 默认不需要任何配置就能起来——详见 [docs/DEPLOY.md](docs/DEPLOY.md#-twitter-抓取兜底可选)。
 
 ### 路径一：团队共享一台服务器（长期日常使用推荐）
 
