@@ -140,6 +140,7 @@ function VideoModal({ item, onClose }: { item: MediaItem; onClose: () => void })
         src={streamUrlFor(item.url)}
         poster={item.previewUrl ? streamUrlFor(item.previewUrl) : undefined}
         controls
+        controlsList="nofullscreen"
         autoPlay
         muted
         playsInline
