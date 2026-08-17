@@ -18,6 +18,7 @@ export interface FilterState {
   keywordId: string;
   timeRange: string;
   isReal: string;
+  isViral: string;
   sortBy: string;
   sortOrder: string;
 }
@@ -28,6 +29,7 @@ export const defaultFilterState: FilterState = {
   keywordId: '',
   timeRange: '',
   isReal: '',
+  isViral: '',
   sortBy: 'createdAt',
   sortOrder: 'desc',
 };

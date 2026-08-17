@@ -31,6 +31,11 @@ export class HotspotsController {
     return this.hotspotsService.getStory(clusterKey);
   }
 
+  @Get(':id/rewrites')
+  getRewrites(@Param('id') id: string) {
+    return this.hotspotsService.getRewrites(id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.hotspotsService.findOne(id);
@@ -42,8 +47,8 @@ export class HotspotsController {
   }
 
   @Post(':id/rewrite')
-  rewrite(@Param('id') id: string) {
-    return this.hotspotsService.rewrite(id);
+  rewrite(@Param('id') id: string, @Body() body: { style?: string; targetLanguage?: string } = {}) {
+    return this.hotspotsService.rewrite(id, body.style, body.targetLanguage);
   }
 
   @Delete(':id')

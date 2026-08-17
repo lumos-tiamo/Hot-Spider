@@ -98,6 +98,7 @@ export function HotspotView({
       if (filters.keywordId) filterParams.keywordId = filters.keywordId;
       if (filters.timeRange) filterParams.timeRange = filters.timeRange;
       if (filters.isReal) filterParams.isReal = filters.isReal;
+      if (filters.isViral) filterParams.isViral = filters.isViral;
       if (filters.sortBy) filterParams.sortBy = filters.sortBy;
       if (filters.sortOrder) filterParams.sortOrder = filters.sortOrder;
       if (appliedSearch) filterParams.search = appliedSearch;

@@ -7,13 +7,13 @@ import {
   AlertTriangle, Flame, Zap, TrendingUp,
   Eye, Activity, Clock, Target, MessageCircle, Repeat2, Quote, User,
   ShieldAlert, ChevronDown, ChevronUp, ThermometerSun, FileText,
-  Sparkles, Wand2, Loader2, GitBranch,
+  Sparkles, Wand2, Loader2, GitBranch, RefreshCw, History,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getSourceIcon, getSourceLabel } from '../../lib/sourceMeta';
 import { relativeTime, formatDateTime } from '../../utils/relativeTime';
 import { HotspotMedia } from './HotspotMedia';
-import { hotspotsApi } from '../../services/api';
+import { hotspotsApi, type HotspotRewriteEntry } from '../../services/api';
 import type { Hotspot } from '../../types';
 
 const VIRAL_REASON_LABEL: Record<string, string> = {
@@ -21,6 +21,23 @@ const VIRAL_REASON_LABEL: Record<string, string> = {
   top_n: '本轮抓取中互动量排名靠前',
   both: '互动量远超平均水平且排名靠前',
 };
+
+/**
+ * Quick-fill buttons for the style override input — ported verbatim from
+ * X-Spider's frontend/src/constants.ts STYLE_PRESETS. There's no backend
+ * concept of "styles"; these just pre-fill the same free-text field the API
+ * already accepts (RewriteService.rewrite()'s `style` param).
+ */
+const STYLE_PRESETS = [
+  { label: '幽默吐槽', value: '用幽默、带梗的语气吐槽这件事，像朋友之间调侃一样自然' },
+  { label: '悬念反转', value: '先抛出悬念和冲突，吊住读者胃口，最后再揭晓关键信息，制造反转感' },
+  { label: '专业犀利', value: '用专业分析师的口吻，从数据和逻辑角度解读，语言精炼、有判断力' },
+  { label: '争议挑衅', value: '语气更犀利、带争议性，敢下结论、敢引发讨论，避免和稀泥式的中立表达' },
+  { label: '极简有力', value: '极度精简，一两句话讲完重点，去掉所有修饰性文字' },
+];
+
+const LANGUAGE_OPTIONS = ['简体中文', '繁體中文', 'English'];
+const CUSTOM_LANGUAGE_OPTION = '自定义';
 
 /** Compute aggregate heat score (normalised 0-100) */
 function calcHeatScore(h: Hotspot): number {
@@ -82,6 +99,12 @@ export function HotspotCard({
     content: hotspot.rewrittenContent ?? null,
     status: hotspot.rewriteStatus ?? null,
   });
+  const [styleInput, setStyleInput] = useState('');
+  const [language, setLanguage] = useState(LANGUAGE_OPTIONS[0]);
+  const [customLanguage, setCustomLanguage] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [history, setHistory] = useState<HotspotRewriteEntry[] | null>(null);
 
   async function handleRewrite() {
     setRewriteOpen(true);
@@ -94,6 +117,36 @@ export function HotspotCard({
       setRewritten({ content: null, status: 'failed' });
     } finally {
       setIsRewriting(false);
+    }
+  }
+
+  async function triggerRewrite() {
+    if (isRewriting) return;
+    setIsRewriting(true);
+    try {
+      const resolvedLanguage = language === CUSTOM_LANGUAGE_OPTION ? customLanguage : language;
+      const updated = await hotspotsApi.rewrite(hotspot.id, {
+        style: styleInput.trim() || undefined,
+        targetLanguage: resolvedLanguage.trim() || undefined,
+      });
+      setRewritten({ content: updated.rewrittenContent ?? null, status: updated.rewriteStatus ?? null });
+    } catch {
+      setRewritten({ content: null, status: 'failed' });
+    } finally {
+      setIsRewriting(false);
+    }
+  }
+
+  async function toggleHistory() {
+    setHistoryOpen((open) => !open);
+    if (history || historyLoading) return;
+    setHistoryLoading(true);
+    try {
+      setHistory(await hotspotsApi.getRewrites(hotspot.id));
+    } catch {
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -389,6 +442,60 @@ export function HotspotCard({
                   style={{ transformOrigin: 'top' }}
                   className="overflow-hidden"
                 >
+                  <div className="pl-4 flex flex-wrap items-center gap-1 mt-1">
+                    {STYLE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setStyleInput(preset.value)}
+                        className={cn(
+                          'px-1.5 py-0.5 rounded text-[10px] border transition-colors',
+                          styleInput === preset.value
+                            ? 'border-[var(--accent-blue)] text-[var(--accent-blue)] dark:border-blue-400 dark:text-blue-400'
+                            : 'border-[var(--card-border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pl-4 flex flex-wrap items-center gap-1 mt-1">
+                    <input
+                      type="text"
+                      value={styleInput}
+                      onChange={(e) => setStyleInput(e.target.value)}
+                      placeholder="自定义风格描述（可选）"
+                      className="flex-1 min-w-[120px] px-1.5 py-0.5 rounded text-[10px] bg-transparent border border-[var(--card-border-hover)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-blue)]"
+                    />
+                    <select
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                      className="px-1 py-0.5 rounded text-[10px] bg-transparent border border-[var(--card-border-hover)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-blue)]"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                      <option value={CUSTOM_LANGUAGE_OPTION}>{CUSTOM_LANGUAGE_OPTION}</option>
+                    </select>
+                    {language === CUSTOM_LANGUAGE_OPTION && (
+                      <input
+                        type="text"
+                        value={customLanguage}
+                        onChange={(e) => setCustomLanguage(e.target.value)}
+                        placeholder="输入目标语言"
+                        className="w-20 px-1.5 py-0.5 rounded text-[10px] bg-transparent border border-[var(--card-border-hover)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-blue)]"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={triggerRewrite}
+                      disabled={isRewriting}
+                      className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border border-[var(--accent-blue)]/50 text-[var(--accent-blue)] dark:border-blue-400/50 dark:text-blue-400 hover:bg-[var(--accent-blue)]/10 transition-colors disabled:opacity-60"
+                    >
+                      {isRewriting ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                      重新改写
+                    </button>
+                  </div>
                   {rewritten.status === 'failed' ? (
                     <p className="text-xs text-red-400 mt-1 pl-4">改写失败，请重试</p>
                   ) : rewritten.content ? (
@@ -396,6 +503,49 @@ export function HotspotCard({
                       {rewritten.content}
                     </p>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={toggleHistory}
+                    disabled={historyLoading}
+                    className="flex items-center gap-1 mt-1.5 pl-4 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-60"
+                  >
+                    {historyLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : historyOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    <History className="w-3 h-3" />
+                    历史改写记录{history ? `（${history.length}）` : ''}
+                  </button>
+                  <AnimatePresence>
+                    {historyOpen && history && (
+                      <m.div
+                        key="rewrite-history"
+                        initial={{ opacity: 0, scaleY: 0.95 }}
+                        animate={{ opacity: 1, scaleY: 1 }}
+                        exit={{ opacity: 0, scaleY: 0.95 }}
+                        style={{ transformOrigin: 'top' }}
+                        className="overflow-hidden pl-4 mt-1 space-y-1.5"
+                      >
+                        {history.length === 0 ? (
+                          <p className="text-[10px] text-[var(--text-secondary)]">暂无历史记录</p>
+                        ) : (
+                          history.map((entry) => (
+                            <div key={entry.id} className="border-l-2 border-[var(--card-border-hover)] pl-2">
+                              <p className="text-[10px] text-[var(--text-secondary)]/70">
+                                {formatDateTime(entry.createdAt)}
+                                {entry.style ? ` · ${entry.style}` : ''}
+                                {entry.targetLanguage ? ` · ${entry.targetLanguage}` : ''}
+                              </p>
+                              {entry.status === 'failed' ? (
+                                <p className="text-xs text-red-400">改写失败{entry.errorMessage ? `：${entry.errorMessage}` : ''}</p>
+                              ) : (
+                                <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                  {entry.rewrittenContent}
+                                </p>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </m.div>
+                    )}
+                  </AnimatePresence>
                 </m.div>
               )}
             </AnimatePresence>

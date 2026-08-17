@@ -46,6 +46,17 @@ export interface Hotspot {
   rewriteStatus?: string | null;
 }
 
+export interface HotspotRewriteEntry {
+  id: string;
+  hotspotId: string;
+  rewrittenContent: string | null;
+  status: string;
+  errorMessage: string | null;
+  style: string | null;
+  targetLanguage: string | null;
+  createdAt: string;
+}
+
 export interface Notification {
   id: string;
   type: string;
@@ -130,6 +141,7 @@ export const hotspotsApi = {
     importance?: string; 
     keywordId?: string;
     isReal?: string;
+    isViral?: string;
     timeRange?: string;
     timeFrom?: string;
     timeTo?: string;
@@ -169,7 +181,11 @@ export const hotspotsApi = {
   delete: (id: string) =>
     request<void>(`/hotspots/${id}`, { method: 'DELETE' }),
 
-  rewrite: (id: string) => request<Hotspot>(`/hotspots/${id}/rewrite`, { method: 'POST' }),
+  rewrite: (id: string, opts?: { style?: string; targetLanguage?: string }) =>
+    request<Hotspot>(`/hotspots/${id}/rewrite`, { method: 'POST', body: JSON.stringify(opts ?? {}) }),
+
+  getRewrites: (id: string) =>
+    request<HotspotRewriteEntry[]>(`/hotspots/${id}/rewrites`),
 };
 
 // Notifications API

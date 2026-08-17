@@ -50,6 +50,7 @@ export interface HotspotFilterQuery {
   importance?: string;
   keywordId?: string;
   isReal?: string;
+  isViral?: string;
   timeRange?: string;
   timeFrom?: string;
   timeTo?: string;
@@ -78,6 +79,7 @@ export class HotspotsService {
       importance,
       keywordId,
       isReal,
+      isViral,
       timeRange,
       timeFrom,
       timeTo,
@@ -119,6 +121,7 @@ export class HotspotsService {
     if (importance) where.importance = importance;
     if (keywordId) where.keywordId = keywordId;
     if (isReal !== undefined && isReal !== '') where.isReal = isReal === 'true';
+    if (isViral !== undefined && isViral !== '') where.isViral = isViral === 'true';
     if (category) where.category = category;
     if (region) where.region = region;
     if (search?.trim()) {
@@ -285,8 +288,14 @@ export class HotspotsService {
     return parseMedia(hotspot);
   }
 
-  /** AI rewrite, ported from X-Spider's collector/rewriter — see rewrite.service.ts. */
-  async rewrite(id: string) {
+  /**
+   * AI rewrite, ported from X-Spider's collector/rewriter — see rewrite.service.ts.
+   * style/targetLanguage are free-text overrides, same as X-Spider's own —
+   * there's no backend-defined style enum to validate against (X-Spider's 5
+   * "style presets" are just frontend quick-fill buttons for this same
+   * free-text field, not a server-side concept).
+   */
+  async rewrite(id: string, style?: string, targetLanguage?: string) {
     const hotspot = await this.prisma.hotspot.findUnique({ where: { id } });
     if (!hotspot) throw new NotFoundException('Hotspot not found');
 
@@ -302,11 +311,32 @@ export class HotspotsService {
         }
       : undefined;
 
-    const result = await this.rewriteService.rewrite(hotspot.content, context);
+    const result = await this.rewriteService.rewrite(hotspot.content, context, style, targetLanguage);
 
-    return this.prisma.hotspot.update({
-      where: { id },
-      data: { rewrittenContent: result.content, rewriteStatus: result.status },
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.hotspot.update({
+        where: { id },
+        data: { rewrittenContent: result.content, rewriteStatus: result.status },
+      }),
+      this.prisma.hotspotRewrite.create({
+        data: {
+          hotspotId: id,
+          rewrittenContent: result.content,
+          status: result.status,
+          errorMessage: result.errorMessage,
+          style,
+          targetLanguage,
+        },
+      }),
+    ]);
+
+    return updated;
+  }
+
+  async getRewrites(id: string) {
+    return this.prisma.hotspotRewrite.findMany({
+      where: { hotspotId: id },
+      orderBy: { createdAt: 'asc' },
     });
   }
 

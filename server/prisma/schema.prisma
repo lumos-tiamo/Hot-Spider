@@ -91,10 +91,28 @@ model Hotspot {
   viralReason     String?   // "relative_threshold" | "top_n" | "both"
 
   // AI rewrite, ported from X-Spider's collector/rewriter — reuses ai.service.ts's client.
+  // rewrittenContent/rewriteStatus are kept as a "latest rewrite" cache so existing
+  // simple consumers (mcp-mapper.ts etc.) don't need to change; HotspotRewrite below
+  // holds the full history, one row per attempt, never overwritten.
   rewrittenContent String?
   rewriteStatus    String?  // "pending" | "done" | "failed"
+  rewrites         HotspotRewrite[]
 
   @@unique([url, source])
+}
+
+model HotspotRewrite {
+  id               String   @id @default(uuid())
+  hotspotId        String
+  hotspot          Hotspot  @relation(fields: [hotspotId], references: [id], onDelete: Cascade)
+  rewrittenContent String?
+  status           String   // "done" | "failed"
+  errorMessage     String?
+  style            String?
+  targetLanguage   String?
+  createdAt        DateTime @default(now())
+
+  @@index([hotspotId, createdAt])
 }
 
 model Notification {
