@@ -6,13 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="https://aihotradar.com"><strong>🌐 Live demo at aihotradar.com</strong></a>
-</p>
-
-<p align="center">
-  <img alt="License" src="https://img.shields.io/github/license/zenitlab/ai-hot-radar?color=blue">
-  <img alt="Stars" src="https://img.shields.io/github/stars/zenitlab/ai-hot-radar?style=flat&logo=github">
-  <img alt="Last commit" src="https://img.shields.io/github/last-commit/zenitlab/ai-hot-radar?color=orange">
+  <img alt="License" src="https://img.shields.io/github/license/lumos-tiamo/Hot-Spider?color=blue">
+  <img alt="Stars" src="https://img.shields.io/github/stars/lumos-tiamo/Hot-Spider?style=flat&logo=github">
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/lumos-tiamo/Hot-Spider?color=orange">
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A518-43853d?logo=node.js&logoColor=white">
   <img alt="NestJS" src="https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white">
@@ -25,14 +21,14 @@
 
 ## 1. Overview
 
-Hot Spider is a hotspot tracker built for AI practitioners. Every 10 minutes it pulls from 20+ sources — Twitter / X, Bing, HackerNews, IT Home, Xueqiu, Bilibili, Google DeepMind Blog and more — then runs a two-stage AI scoring pipeline (short pre-filter prompt + full 5-dim scoring) to drop noise and surface only what's worth reading.
+Hot Spider is a hotspot tracker built for AI practitioners. Every 10 minutes it pulls from RSS/search sources (Twitter / X, Bing, HackerNews, IT Home, Xueqiu, Google DeepMind Blog and more) plus 20+ platforms via [TikHub](https://tikhub.io) — Weibo, Douyin, Bilibili, Xiaohongshu, Zhihu, Kuaishou, YouTube, Instagram, TikTok, WeChat — then runs a two-stage AI scoring pipeline (short pre-filter prompt + full 5-dim scoring) to drop noise and surface only what's worth reading.
 
 **Stack**
 
 - **Backend**: NestJS 11 + Express + Prisma + SQLite + Socket.io
 - **Frontend**: Next.js 15 (App Router) + React 19 + TailwindCSS + lucide-react
 - **AI**: any OpenAI-compatible model (DashScope / SiliconFlow / DeepSeek / OpenAI)
-- **Sources**: RSS, Bing / HackerNews scraping, twitterapi.io, Bilibili
+- **Sources**: RSS, Bing / HackerNews search, twitterapi.io, and [TikHub](https://tikhub.io)-aggregated platforms (Weibo/Douyin/Bilibili/Xiaohongshu/Zhihu/Kuaishou/YouTube/Instagram/TikTok/WeChat)
 
 ## 2. Features
 
@@ -76,8 +72,8 @@ The system exposes itself in three ways for AI apps, RSS readers, and third-part
 ### Install
 
 ```bash
-git clone https://github.com/zenitlab/ai-hot-radar.git
-cd ai-hot-radar
+git clone https://github.com/lumos-tiamo/Hot-Spider.git
+cd Hot-Spider
 
 cd server && pnpm install && npx prisma generate && npx prisma db push
 cd ../client-next && pnpm install
@@ -89,12 +85,17 @@ cd ../client-next && pnpm install
 cp server/.env.example server/.env
 ```
 
-Edit `server/.env`, fill in at least the AI key:
+Edit `server/.env`, fill in at least these two:
 
 ```env
+# AI scoring / digest generation
 OPENAI_API_KEY=your_api_key_here
 OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 MODEL_NAME=qwen-coder-turbo
+
+# Multi-platform ingestion — without it, every source except RSS/HackerNews/Reddit
+# fails with an insufficient-balance / not-configured error
+TIKHUB_API_KEY=your_tikhub_api_key_here
 
 # optional
 TWITTER_API_KEY=your_twitter_api_key_here
@@ -121,7 +122,7 @@ Open http://localhost:3000 to use the app.
 ## 4. Project Structure
 
 ```
-ai-hot-radar/
+Hot-Spider/
 ├── client-next/         # Next.js frontend (App Router)
 │   └── src/components/
 │       ├── curated/
@@ -165,6 +166,16 @@ curl http://localhost:3001/aihot-skill
 
 Full reference is on the in-app **Agent** page.
 
-## 6. License
+## 6. Production Deployment — Getting Your Team On It
+
+> Full step-by-step guide (with troubleshooting): [docs/DEPLOY.md](docs/DEPLOY.md).
+
+The root `docker-compose.yml` boots three containers — `client` (Next.js), `server` (NestJS), `nginx` (reverse proxy on :80) — with no host-level nginx required. SQLite is bind-mounted at `./server/data` so data survives rebuilds. This is the exact path that's been built and verified end-to-end.
+
+**Path A — one shared server (recommended for ongoing daily use):** rent a cheap cloud VPS (2 vCPU / 4 GB is plenty), `git clone`, fill in `server/.env` (at minimum `TIKHUB_API_KEY` and `OPENAI_API_KEY`), `docker compose up -d`, and colleagues hit `http://<server-ip>` directly — no local install needed. There's **no built-in auth**, so if this is exposed on a public IP, restrict inbound access (security-group allowlist / VPN) or add Basic Auth in front of nginx.
+
+**Path B — everyone runs it locally:** same `git clone` + `.env` + `docker compose up -d`, just on each person's own machine (Docker Desktop required); visit `http://localhost`. No auth needed since nothing leaves the machine. **Caveat:** the scheduler polls every 10 minutes per running instance — five people running it locally independently means 5x the TikHub call volume against whatever key(s) they use, not one shared result set. Fine for a quick trial; for sustained daily use, Path A is cheaper.
+
+## 7. License
 
 MIT

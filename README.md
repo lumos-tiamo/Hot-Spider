@@ -6,13 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="https://aihotradar.com"><strong>🌐 在线体验 aihotradar.com</strong></a>
-</p>
-
-<p align="center">
-  <img alt="License" src="https://img.shields.io/github/license/zenitlab/ai-hot-radar?color=blue">
-  <img alt="Stars" src="https://img.shields.io/github/stars/zenitlab/ai-hot-radar?style=flat&logo=github">
-  <img alt="Last commit" src="https://img.shields.io/github/last-commit/zenitlab/ai-hot-radar?color=orange">
+  <img alt="License" src="https://img.shields.io/github/license/lumos-tiamo/Hot-Spider?color=blue">
+  <img alt="Stars" src="https://img.shields.io/github/stars/lumos-tiamo/Hot-Spider?style=flat&logo=github">
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/lumos-tiamo/Hot-Spider?color=orange">
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A518-43853d?logo=node.js&logoColor=white">
   <img alt="NestJS" src="https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white">
@@ -25,14 +21,14 @@
 
 ## 一、项目简介
 
-Hot Spider 是一个面向 AI 行业从业者的热点雷达。系统每 10 分钟从 Twitter / X、Bing、HackerNews、IT之家、雪球、Bilibili、Google DeepMind Blog 等 20+ 信息源抓取最新资讯，通过两阶段 AI 评分（短 prompt 预筛 + 5 维评分）筛掉噪音，把真正值得看的内容沉淀到「精选」「AI 日报」「我的关注」三个视图中。
+Hot Spider 是一个面向 AI 行业从业者的热点雷达。系统每 10 分钟从 Twitter / X、Bing、HackerNews、IT之家、雪球、Google DeepMind Blog 等 RSS/搜索源，以及通过 [TikHub](https://tikhub.io) 接入的微博、抖音、B站、小红书、知乎、快手、YouTube、Instagram、TikTok、微信公众号/视频号等 20+ 平台抓取最新资讯，通过两阶段 AI 评分（短 prompt 预筛 + 5 维评分）筛掉噪音，把真正值得看的内容沉淀到「精选」「AI 日报」「我的关注」三个视图中。
 
 技术栈：
 
 - **后端**：NestJS 11 + Express + Prisma + SQLite + Socket.io
 - **前端**：Next.js 15 + React 19 + TailwindCSS + lucide-react
 - **AI**：兼容 OpenAI 协议的任意模型（阿里云百炼 / 硅基流动 / DeepSeek / OpenAI 均可）
-- **数据源**：RSS、Bing/HackerNews 搜索、twitterapi.io、Bilibili 抓取
+- **数据源**：RSS、Bing/HackerNews 搜索、twitterapi.io，以及 [TikHub](https://tikhub.io) 聚合的微博/抖音/B站/小红书/知乎/快手/YouTube/Instagram/TikTok/微信等平台
 
 ## 二、核心功能
 
@@ -66,7 +62,7 @@ Hot Spider 是一个面向 AI 行业从业者的热点雷达。系统每 10 分�
 ## 三、快速开始
 
 > 详细的本地运行说明见 [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)；
-> 服务器 Docker 部署见 [docs/DEPLOY.md](docs/DEPLOY.md)；本地一键发版到 Docker Hub 用 `./release.sh`。
+> 服务器 Docker 部署（含团队共享/同事本地部署两种路径）见「六、生产部署」或 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
 ### 前置条件
 
@@ -76,8 +72,8 @@ Hot Spider 是一个面向 AI 行业从业者的热点雷达。系统每 10 分�
 ### 1. 克隆并安装
 
 ```bash
-git clone https://github.com/zenitlab/ai-hot-radar.git
-cd ai-hot-radar
+git clone https://github.com/lumos-tiamo/Hot-Spider.git
+cd Hot-Spider
 
 cd server && pnpm install && npx prisma generate && npx prisma db push
 cd ../client-next && pnpm install
@@ -89,12 +85,16 @@ cd ../client-next && pnpm install
 cp server/.env.example server/.env
 ```
 
-编辑 `server/.env`，至少填入 AI Key：
+编辑 `server/.env`，至少填入以下两项：
 
 ```env
+# AI 打分/日报用
 OPENAI_API_KEY=your_api_key_here
 OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 MODEL_NAME=qwen-coder-turbo
+
+# 多平台热点抓取用 —— 不填的话除 RSS/HackerNews/Reddit 外的来源都会报余额不足/未配置
+TIKHUB_API_KEY=your_tikhub_api_key_here
 
 # 可选
 TWITTER_API_KEY=your_twitter_api_key_here
@@ -121,7 +121,7 @@ cd client-next && pnpm run dev   # http://localhost:3000
 ## 四、项目结构
 
 ```
-ai-hot-radar/
+Hot-Spider/
 ├── client-next/         # Next.js 前端（App Router）
 │   └── src/components/
 │       ├── curated/     # 精选
@@ -165,70 +165,58 @@ curl http://localhost:3001/aihot-skill
 
 更多用法见前端「Agent 接入」页。
 
-## 六、生产部署与发版
+## 六、生产部署 —— 让同事用起来
 
-> 完整说明见 [docs/DEPLOY.md](docs/DEPLOY.md) 与 [docs/DEPLOY-NEXTJS.md](docs/DEPLOY-NEXTJS.md)，这里只列日常发版流程与踩过的坑。
+> 完整的分步指南（含排障）见 [docs/DEPLOY.md](docs/DEPLOY.md)。这里给两条实测跑通的路径，按你的场景选。
 
 ### 架构
 
+根目录 `docker-compose.yml` 一次性拉起三个容器，自带反向代理，**不需要额外配置宿主机 nginx**：
+
 ```
-公网 HTTPS(443)
-   └─ 宿主机 nginx（宝塔面板，SSL + 反代）
-        ├─ location /      → 127.0.0.1:8080  前端容器（Next.js standalone）
-        └─ location /api/  → 127.0.0.1:3001  后端容器（NestJS）
+访问方 → nginx 容器(:80)
+           ├─ /              → client 容器(:3000)  Next.js
+           ├─ /api/、/socket.io/ → server 容器(:3001)  NestJS
 ```
 
-前端镜像 `zenitlab/ai-hot-radar-frontend:latest`、后端 `...-backend:latest`，均由本地 `release.sh` 构建后推送到 Docker Hub，服务器 `docker compose pull` 拉取。
+SQLite 数据库通过 `./server/data` 挂载到宿主机，容器重建/更新不丢数据。这条路径（`git clone` → 填 `.env` → `docker compose up -d`）已经完整构建镜像、跑通三容器联调验证过。
 
-### 发版流程（三步，缺一不可）
+### 路径一：团队共享一台服务器（长期日常使用推荐）
+
+同事共享同一份数据、同一个调度器，只需要一台便宜的云服务器（阿里云/腾讯云轻量应用服务器，2 核 4G 足够）：
 
 ```bash
-# 1. 本地 Mac：构建并推送新镜像到 Docker Hub
-./release.sh frontend            # 或 backend / all
+git clone https://github.com/lumos-tiamo/Hot-Spider.git
+cd Hot-Spider
+cp server/.env.production.example server/.env
+vim server/.env    # 至少填 TIKHUB_API_KEY、OPENAI_API_KEY
 
-# 2. 服务器：拉取新镜像（务必看到 "Downloaded newer image"，
-#    显示 "up to date" 说明没拉到新镜像，多半是第 1 步没推成功）
-docker compose pull frontend
-
-# 3. 服务器：强制重建容器（漏了 --force-recreate 可能仍跑旧容器）
-docker compose up -d --force-recreate frontend
+docker compose up -d
 ```
 
-> `release.sh` 设置 `SERVER_HOST=user@host` 可在推完镜像后自动 SSH 部署。
+同事直接访问 `http://<服务器公网IP>` 即可，无需安装任何本地环境。
 
-### ⚠️ 坑：发版后线上页面不更新
+> 想绑域名走 HTTPS？大陆服务器需要先完成 ICP 备案（耗时数天到数周）；如果只是给内部同事用，直接用 IP 访问是最快的路径，域名/HTTPS 可以后续再补。
 
-**现象**：镜像已更新、容器已重建，但线上页面 / favicon 仍是旧的，甚至不同页面卡在不同版本。
+**⚠️ 默认没有登录鉴权** —— 只要暴露在公网 IP 上，任何人拿到地址都能直接访问、改设置。给团队用至少做一件事：
+- 云服务商安全组只放行公司出口 IP / VPN 网段，或
+- 在 nginx 容器前加一层 Basic Auth。
 
-**根因**：宿主机 nginx 全局 `proxy.conf` 里的 `proxy_cache` 会被站点 `location /` 继承，把前端 **HTML 页面**按 URL 缓存了很久（Next.js 对静态 prerender 页面会下发 `Cache-Control: s-maxage=31536000`，即一年，nginx 照单全收）。容器本身是对的，是缓存挡住了。
+### 路径二：同事各自本地部署
 
-**根治**：在站点配置 `location /`（反代到 8080 那段）里关闭 HTML 缓存，已生效：
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_cache off;          # 关键：HTML 页面不缓存，每次回源新容器
-    # ...其余 proxy_set_header 不变
-}
-```
-
-`/api/`(3001) 与 `/_next/static/`（带 hash 的静态资源）不受影响，性能无损。改完发版即时生效，无需再手动清缓存。
-
-若临时需要清一次已有缓存：
+不需要共享服务器、每人在自己电脑上跑一份。前提是装好 Docker Desktop，然后同样是：
 
 ```bash
-sudo rm -rf /www/server/nginx/proxy_cache_dir/*   # 清空缓存目录，按需回源重建
+git clone https://github.com/lumos-tiamo/Hot-Spider.git
+cd Hot-Spider
+cp server/.env.example server/.env
+# 填 TIKHUB_API_KEY / OPENAI_API_KEY
+docker compose up -d
 ```
 
-### 排查小抄
+访问 `http://localhost` 即可。因为只跑在本机、不对外暴露，**不需要额外鉴权**。
 
-```bash
-# 直连容器看真实内容（绕过 nginx 缓存）
-curl -s http://127.0.0.1:8080/curated | grep -oE 'rel="icon" href="[^"]*"'
-
-# 从公网核对（以 curl 为准，别以自己浏览器为准——浏览器会本地缓存 favicon）
-curl -s https://www.aihotradar.com/curated | grep -oE 'rel="icon" href="[^"]*"'
-```
+**⚠️ 但要注意成本**：调度器每 10 分钟抓一次（早 8 点到晚 11 点，凌晨降频到每小时），且是"每个运行实例各自轮询"，不是共享结果。5 个同事各自本地部署 = 5 份独立调度器同时打 TikHub，调用量是单机部署的 5 倍。如果大家共用同一个 `TIKHUB_API_KEY`，这个倍数会直接体现在余额消耗速度上。只是临时体验/试用没问题；长期高频使用建议走路径一的共享部署。
 
 ## 七、License
 

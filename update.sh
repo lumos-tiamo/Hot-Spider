@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# AI Hot Radar - one-click update on the server.
+# Hot Spider - one-click update on the server.
 # Usage:
 #   ./update.sh            # rebuild whatever changed (default)
-#   ./update.sh frontend   # rebuild only frontend
-#   ./update.sh backend    # rebuild only backend
+#   ./update.sh client     # rebuild only the Next.js frontend container
+#   ./update.sh server     # rebuild only the NestJS backend container
 #   ./update.sh nocache    # full rebuild without docker layer cache
 #
 set -euo pipefail
@@ -25,13 +25,13 @@ echo "==> Pulling latest code"
 git pull --ff-only
 
 case "$TARGET" in
-  frontend)
-    echo "==> Rebuilding frontend only"
-    docker compose up -d --build frontend
+  client)
+    echo "==> Rebuilding client only"
+    docker compose up -d --build client
     ;;
-  backend)
-    echo "==> Rebuilding backend only"
-    docker compose up -d --build backend
+  server)
+    echo "==> Rebuilding server only"
+    docker compose up -d --build server
     ;;
   nocache)
     echo "==> Full rebuild without cache"
