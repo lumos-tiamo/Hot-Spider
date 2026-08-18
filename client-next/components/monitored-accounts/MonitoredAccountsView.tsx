@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Users, Loader2, Plus, Trash2, RefreshCw, Flame, ChevronDown, ChevronUp, History } from 'lucide-react';
-import { monitoredAccountsApi, type MonitoredAccount } from '../../services/api';
+import { monitoredAccountsApi, type MonitoredAccount, type DistilledPattern } from '../../services/api';
 import type { Hotspot } from '../../types';
 import { getSourceIcon } from '../../lib/sourceMeta';
 import { HotspotCard } from '../hotspot/HotspotCard';
+import { ContentProfileCard } from './ContentProfileCard';
 import { cn } from '../../lib/utils';
 
 const MONITORABLE_PLATFORMS: { value: string; label: string; handleHint: string }[] = [
@@ -33,6 +34,7 @@ export function MonitoredAccountsView() {
   const [posts, setPosts] = useState<Record<string, Hotspot[] | 'loading' | 'error'>>({});
   const [editingMultiplierId, setEditingMultiplierId] = useState<string | null>(null);
   const [multiplierDraft, setMultiplierDraft] = useState('');
+  const [accountPatterns, setAccountPatterns] = useState<Record<string, DistilledPattern[]>>({});
 
   useEffect(() => {
     monitoredAccountsApi.getAll().then(setAccounts).catch(() => setAccounts([]));
@@ -341,7 +343,13 @@ export function MonitoredAccountsView() {
                         )}
 
                         {isExpanded && (
-                          <div className="ml-5 mt-2 space-y-1.5">
+                          <div className="ml-5 mt-2 space-y-2">
+                            <ContentProfileCard
+                              account={account}
+                              onPatternsChanged={(patterns) =>
+                                setAccountPatterns((prev) => ({ ...prev, [account.id]: patterns }))
+                              }
+                            />
                             {postsState === 'loading' ? (
                               <div className="h-16 rounded-lg bg-[var(--bg-hover)] animate-pulse" />
                             ) : postsState === 'error' ? (
@@ -352,9 +360,22 @@ export function MonitoredAccountsView() {
                               // Full HotspotCard (AI 改写 + 媒体预览/播放/下载), same as
                               // the main 热点雷达 feed — was a bare title+counts link
                               // before; upgraded so monitored-account posts get the
-                              // same feature set as everywhere else.
+                              // same feature set as everywhere else. accountPatterns
+                              // offers this account's distilled content-strategy
+                              // patterns as extra AI-rewrite style quick-fills.
                               postsState.map((post, idx) => (
-                                <HotspotCard key={post.id} hotspot={post} index={idx} disableEntrance />
+                                <HotspotCard
+                                  key={post.id}
+                                  hotspot={post}
+                                  index={idx}
+                                  disableEntrance
+                                  accountPatterns={(accountPatterns[account.id] ?? [])
+                                    .filter((p) => (p.patternType ?? 'copywriting') === 'copywriting')
+                                    .map((p) => ({
+                                      label: p.interpretation.slice(0, 12),
+                                      value: p.execution,
+                                    }))}
+                                />
                               ))
                             )}
                           </div>

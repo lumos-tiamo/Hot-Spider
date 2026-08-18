@@ -163,6 +163,28 @@ export interface DailyDigest {
   createdAt?: string;
 }
 
+export interface RecommendedTopic {
+  title: string;
+  angle: string;
+  whyNow: string;
+  evidenceHotspotIds: string[];
+  evidenceHotspots: Array<{ id: string; title: string; url: string; source: string }>;
+  suggestedSources: string[];
+}
+
+export interface TopicRecommendationData {
+  date: string;
+  topics: RecommendedTopic[];
+  generatedAt?: string;
+  itemCount?: number;
+}
+
+export interface DailyTopicRecommendation {
+  date: string;
+  data: TopicRecommendationData;
+  createdAt?: string;
+}
+
 // Navigation
 export type SidebarView =
   | 'curated' | 'chat' | 'digest' | 'agent'

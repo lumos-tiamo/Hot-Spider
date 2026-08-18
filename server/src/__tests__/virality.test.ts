@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { computeEngagementScore, isRelativeViral, classifyViral, flagViralTweets, VIRAL_MULTIPLIER } from '../scheduler/virality';
+import {
+  computeEngagementScore, isRelativeViral, classifyViral, flagViralTweets,
+  VIRAL_MULTIPLIER, VIRAL_BASELINE_WINDOW, VIRAL_MIN_BASELINE_SAMPLES,
+} from '../scheduler/virality';
 
 // Direct port of X-Spider's collector/detector.py — same semantics, same test cases translated.
 const WEIGHTS = { likeWeight: 1.0, retweetWeight: 2.0, quoteWeight: 2.0 };
@@ -99,5 +102,50 @@ describe('flagViralTweets', () => {
 
     const baselineCall = prisma.hotspot.findMany.mock.calls[0][0];
     expect(baselineCall.where.id.notIn).toEqual(expect.arrayContaining(['a', 'b']));
+  });
+
+  it('accepts a custom thresholds override (topN) instead of the module default', async () => {
+    // No baseline rows at all — relative-threshold signal is impossible regardless
+    // of multiplier, isolating this test to top-N behavior only.
+    const prisma = fakePrisma([]);
+    const candidates = [
+      { id: 'a', source: 'twitter_openai', likeCount: 30, retweetCount: 0, quoteCount: 0 },
+      { id: 'b', source: 'twitter_openai', likeCount: 20, retweetCount: 0, quoteCount: 0 },
+      { id: 'c', source: 'twitter_openai', likeCount: 10, retweetCount: 0, quoteCount: 0 },
+    ];
+
+    const viralCount = await flagViralTweets(prisma as any, candidates, {
+      multiplier: VIRAL_MULTIPLIER,
+      topN: 1,
+      baselineWindow: VIRAL_BASELINE_WINDOW,
+      minBaselineSamples: VIRAL_MIN_BASELINE_SAMPLES,
+    });
+
+    // With the module default topN=5, all 3 would qualify as top-N. With the
+    // override topN=1, only the single highest scorer should be flagged.
+    expect(viralCount).toBe(1);
+    expect(prisma.hotspot.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { isViral: true, viralReason: 'top_n' } });
+    expect(prisma.hotspot.update).not.toHaveBeenCalledWith({ where: { id: 'b' }, data: expect.objectContaining({ isViral: true }) });
+  });
+
+  it('accepts a custom thresholds override (multiplier) that changes relative-threshold classification', async () => {
+    const prisma = fakePrisma([10, 10, 10, 10, 10]); // baseline mean 10
+    const candidates = [{ id: 'a', source: 'twitter_openai', likeCount: 15, retweetCount: 0, quoteCount: 0 }];
+
+    // Module default (multiplier 5 -> threshold 50, score 15 doesn't hit; but
+    // default topN=5 with a single candidate always qualifies as top_n).
+    const defaultResult = await flagViralTweets(prisma as any, candidates);
+    expect(defaultResult).toBe(1);
+    expect(prisma.hotspot.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { isViral: true, viralReason: 'top_n' } });
+
+    vi.clearAllMocks();
+    const prisma2 = fakePrisma([10, 10, 10, 10, 10]);
+    // Custom multiplier 1 -> threshold 10, score 15 hits; topN forced to 0 so
+    // top_n never fires, isolating this test to the multiplier override.
+    const customResult = await flagViralTweets(prisma2 as any, candidates, {
+      multiplier: 1, topN: 0, baselineWindow: VIRAL_BASELINE_WINDOW, minBaselineSamples: VIRAL_MIN_BASELINE_SAMPLES,
+    });
+    expect(customResult).toBe(1);
+    expect(prisma2.hotspot.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { isViral: true, viralReason: 'relative_threshold' } });
   });
 });

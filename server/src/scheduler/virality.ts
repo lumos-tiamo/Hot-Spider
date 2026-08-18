@@ -61,6 +61,21 @@ export const VIRAL_MULTIPLIER = 5.0;
 export const VIRAL_TOP_N = 5;
 export const VIRAL_MIN_BASELINE_SAMPLES = 5;
 
+/** User-configurable overrides for the module defaults above — see SchedulerConfigService. */
+export interface ViralThresholds {
+  multiplier: number;
+  topN: number;
+  baselineWindow: number;
+  minBaselineSamples: number;
+}
+
+export const DEFAULT_VIRAL_THRESHOLDS: ViralThresholds = {
+  multiplier: VIRAL_MULTIPLIER,
+  topN: VIRAL_TOP_N,
+  baselineWindow: VIRAL_BASELINE_WINDOW,
+  minBaselineSamples: VIRAL_MIN_BASELINE_SAMPLES,
+};
+
 export interface ViralCandidate {
   id: string;
   source: string;
@@ -82,13 +97,14 @@ export interface ViralCandidate {
 export async function flagViralTweets(
   prisma: Pick<PrismaService, 'hotspot'>,
   candidates: ViralCandidate[],
+  thresholds: ViralThresholds = DEFAULT_VIRAL_THRESHOLDS,
 ): Promise<number> {
   if (candidates.length === 0) return 0;
 
   const scored = candidates.map((c) => ({
     id: c.id,
     source: c.source,
-    multiplier: c.multiplier ?? VIRAL_MULTIPLIER,
+    multiplier: c.multiplier ?? thresholds.multiplier,
     score: computeEngagementScore(c.likeCount ?? 0, c.retweetCount ?? 0, c.quoteCount ?? 0, ENGAGEMENT_WEIGHTS),
   }));
 
@@ -97,7 +113,7 @@ export async function flagViralTweets(
   );
 
   const topNIds = new Set(
-    [...scored].sort((a, b) => b.score - a.score).slice(0, VIRAL_TOP_N).map((c) => c.id),
+    [...scored].sort((a, b) => b.score - a.score).slice(0, thresholds.topN).map((c) => c.id),
   );
 
   let viralCount = 0;
@@ -110,13 +126,13 @@ export async function flagViralTweets(
     const baselineRows = await prisma.hotspot.findMany({
       where: { source: c.source, isViral: false, id: { notIn: siblingIds }, engagementScore: { not: null } },
       orderBy: { publishedAt: 'desc' },
-      take: VIRAL_BASELINE_WINDOW,
+      take: thresholds.baselineWindow,
       select: { engagementScore: true },
     });
     const baselineScores = baselineRows.map((r) => r.engagementScore!);
 
     const { isViral, reason } = classifyViral(
-      c.score, baselineScores, c.multiplier, VIRAL_MIN_BASELINE_SAMPLES, topNIds.has(c.id),
+      c.score, baselineScores, c.multiplier, thresholds.minBaselineSamples, topNIds.has(c.id),
     );
     if (isViral) {
       await prisma.hotspot.update({ where: { id: c.id }, data: { isViral: true, viralReason: reason } });

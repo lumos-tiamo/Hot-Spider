@@ -13,6 +13,7 @@ import { YoutubeTikHubAdapter } from '../tikhub/adapters/youtube.tikhub.adapter'
 import { InstagramTikHubAdapter } from '../tikhub/adapters/instagram.tikhub.adapter';
 import { BilibiliTikHubAdapter } from '../tikhub/adapters/bilibili.tikhub.adapter';
 import { MonitoredAccountsService } from '../monitored-accounts/monitored-accounts.service';
+import { SchedulerConfigService } from '../settings/scheduler-config.service';
 import { SearchService } from '../services/search.service';
 import { ChinaSearchService } from '../services/china-search.service';
 import { CocoLoopService } from '../services/cocoloop.service';
@@ -102,6 +103,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     private readonly scoringService: ScoringService,
     private readonly rssService: RssService,
     private readonly redditService: RedditService,
+    private readonly schedulerConfig: SchedulerConfigService,
   ) {}
 
   getScanStatus() {
@@ -127,23 +129,32 @@ export class HotspotScheduler implements OnApplicationBootstrap {
   }
 
   onApplicationBootstrap() {
-    setTimeout(() => {
+    setTimeout(async () => {
+      if (!(await this.schedulerConfig.isAutoScanEnabled())) {
+        this.logger.log('⏸️ Auto-scan is disabled (manual-only mode) — skipping the startup scan. Use "立即扫描" to trigger one.');
+        return;
+      }
       this.logger.log('🚀 Running initial hotspot check on startup...');
       this.runHotspotCheck().catch(err => this.logger.error('❌ Initial hotspot check failed:', err));
     }, 3000);
   }
 
-  /** Daytime cadence: every 10 minutes from 08:00-23:59 (Asia/Shanghai). */
+  /** Daytime cadence: every 10 minutes from 08:00-23:59 (Asia/Shanghai).
+   *  No-ops unless `scan_auto_enabled` is explicitly turned on in Settings —
+   *  scanning is manual-only ("立即扫描") by default. */
   @Cron('0 */10 8-23 * * *', { timeZone: 'Asia/Shanghai' })
   async runDaytimeScan(): Promise<void> {
+    if (!(await this.schedulerConfig.isAutoScanEnabled())) return;
     await this.runHotspotCheck();
   }
 
   /** Night cadence: hourly from 00:00-07:59 (Asia/Shanghai) to cut API cost during low activity.
    *  NOTE: @nestjs/schedule does NOT support stacking multiple @Cron on one method — the last
-   *  applied decorator silently overwrites the others. Keep these as two separate methods. */
+   *  applied decorator silently overwrites the others. Keep these as two separate methods.
+   *  Same manual-only gate as runDaytimeScan(). */
   @Cron('0 0 0-7 * * *', { timeZone: 'Asia/Shanghai' })
   async runNightScan(): Promise<void> {
+    if (!(await this.schedulerConfig.isAutoScanEnabled())) return;
     await this.runHotspotCheck();
   }
 
@@ -592,7 +603,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       }
     }
 
-    await flagViralTweets(this.prisma, createdForViral);
+    await flagViralTweets(this.prisma, createdForViral, await this.schedulerConfig.getViralThresholds());
     this.logger.log(`🐦 X accounts done: ${created} new items`);
   }
 

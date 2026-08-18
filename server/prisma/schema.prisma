@@ -154,6 +154,16 @@ model DailyDigest {
   createdAt DateTime @default(now())
 }
 
+// Content-creator-oriented counterpart to DailyDigest — "what should I write
+// about today" with traceable evidence, instead of a news summary. See
+// TopicRecommendationService.
+model DailyTopicRecommendation {
+  id        String   @id @default(uuid())
+  date      String   @unique  // YYYY-MM-DD (Beijing time), same convention as DailyDigest
+  data      String   // JSON: TopicRecommendationData
+  createdAt DateTime @default(now())
+}
+
 // A settings-managed account to poll directly (as opposed to keyword search) —
 // generalizes X_ACCOUNTS (which stays a static config array; it already works)
 // to platforms where accounts are added ad-hoc through the UI instead of code,
@@ -171,5 +181,55 @@ model MonitoredAccount {
   // may be too strict/loose for it. Null = use the scheduler's global default.
   viralMultiplierOverride Float?
 
+  // Stamped on every attempted poll (hit or miss) — backs the
+  // scraper_min_poll_interval_minutes cooldown in MonitoredAccountsService,
+  // applied uniformly across TikHub- and twscrape-backed platforms.
+  lastPolledAt DateTime?
+
+  contentProfile AccountContentProfile?
+
   @@unique([platform, handle])
+}
+
+// Distilled per-account "content strategy" — adapted from cangjie-skill's
+// RIA-TV++ methodology (book/video → structured Agent Skills) to this
+// account's own isViral post history. One row per account, overwritten on
+// each regeneration: this is meant to be "the current reusable style for
+// this account" (plugged into HotspotCard's rewrite style picker), not an
+// audit trail of past attempts — unlike HotspotRewrite's history table.
+model AccountContentProfile {
+  id           String   @id @default(uuid())
+  accountId    String   @unique
+  account      MonitoredAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  patterns     String   // JSON: DistilledPattern[]
+  domain       String?  // short vertical/niche tag, e.g. "金融快讯" — used in export filenames
+  styleSummary String?  // short overall style tag, e.g. "紧迫感+权威口吻" — used in export filenames
+  sourceCount  Int      // how many isViral posts fed this run — UI shows "基于 N 条爆帖"
+  status       String   // "done" | "failed" | "insufficient_data"
+  errorMessage String?
+  generatedAt  DateTime @default(now())
+}
+
+// Reference content for the "平台规则" page — a one-time research pass
+// (algorithm mechanics, account-health/rate-limit rules, market-gap notes),
+// seeded via prisma/seed-platform-rules.ts and editable via the admin PATCH
+// endpoint. Deliberately static: no live scraping pipeline (see project plan).
+model PlatformRule {
+  id         String   @id @default(uuid())
+  platform   String   // 'twitter' initially — extend like MONITORABLE_PLATFORMS as more get researched
+  category   String   // 'algorithm' | 'account_health' | 'aeo_market_gap'
+  title      String
+  body       String
+  sourceNote String?
+  // Evidence tier — 'primary' when this row's content traces to a specific
+  // official document/source-code file (checkable, cited in sourceUrl);
+  // 'secondary' for credible practitioner-distilled material whose own
+  // sourcing is named in sourceNote but not independently re-verified here.
+  // Defaults to 'secondary' since that matches every row seeded so far.
+  sourceTier String   @default("secondary")
+  sourceUrl  String?  // clickable citation target, when one exists
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([platform, category, title])
 }

@@ -1,8 +1,72 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { KeyRound, Loader2, Check, Twitter, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Loader2, Check, Twitter, Plus, Trash2, Radio } from 'lucide-react';
 import { settingsApi, twitterScraperApi, type SettingOut, type TwitterScraperAccount } from '../../services/api';
 import { cn } from '../../lib/utils';
+
+/** A single "current value + numeric input + save" row, reused for every
+ *  scan-threshold setting — same save/isSet/mask shape as the API key field
+ *  above, generalized to numeric settings instead of secrets. */
+function NumericSettingRow({
+  settingKey, label, description, settings, onSaved,
+}: {
+  settingKey: string;
+  label: string;
+  description?: string;
+  settings: SettingOut[] | null;
+  onSaved: (updated: SettingOut) => void;
+}) {
+  const setting = settings?.find((s) => s.key === settingKey);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  async function save() {
+    if (!value.trim()) return;
+    setSaving(true);
+    setSaved(false);
+    try {
+      const updated = await settingsApi.updateOne(settingKey, value.trim());
+      onSaved(updated);
+      setValue('');
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center justify-between py-2.5 gap-3">
+      <div className="min-w-0">
+        <div className="text-sm text-[var(--text-primary)]">{label}</div>
+        {description && <div className="text-xs text-[var(--text-muted)] mt-0.5">{description}</div>}
+        <div className="text-xs text-[var(--text-muted)] mt-0.5">
+          当前值：{setting?.isSet ? setting.maskedValue : '默认'}
+        </div>
+      </div>
+      <div className="flex gap-2 shrink-0">
+        <input
+          type="number"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={setting?.maskedValue ?? ''}
+          disabled={saving}
+          className="w-20 px-2 py-1.5 rounded-lg text-sm bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] focus:outline-none focus:border-blue-500/50 transition-colors"
+        />
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving || !value.trim()}
+          className="px-3 py-1.5 rounded-lg bg-[var(--accent-blue)]/85 text-white text-xs font-medium flex items-center gap-1 hover:bg-[var(--accent-blue)] transition-colors disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : saved ? <Check className="w-3.5 h-3.5" /> : null}
+          保存
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const PLATFORM_LABELS: Record<string, string> = {
   tikhub_platform_twitter_enabled: 'Twitter / X',
@@ -41,6 +105,11 @@ export function SettingsView() {
   const apiKeySetting = settings?.find((s) => s.key === 'tikhub_api_key');
   const platformToggles = settings?.filter((s) => s.key.startsWith('tikhub_platform_')) ?? [];
   const scraperEnabledSetting = settings?.find((s) => s.key === 'twitter_scraper_enabled');
+  const scanAutoSetting = settings?.find((s) => s.key === 'scan_auto_enabled');
+
+  function handleSettingSaved(updated: SettingOut) {
+    setSettings((prev) => (prev ? prev.map((s) => (s.key === updated.key ? updated : s)) : prev));
+  }
 
   async function saveApiKey() {
     if (!apiKeyInput.trim()) return;
@@ -317,6 +386,80 @@ export function SettingsView() {
         ) : (
           <p className="text-xs text-[var(--text-muted)]">还没有人贡献小号，抓取兜底暂时没有可用账号。</p>
         )}
+      </section>
+
+      <section className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+              <Radio className="w-4 h-4" />
+              自动扫描
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              默认纯手动——只能靠"立即扫描"按钮触发。打开此开关会恢复白天每 10 分钟/夜间每小时的定时扫描。
+            </p>
+          </div>
+          {scanAutoSetting && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={scanAutoSetting.maskedValue === 'true'}
+              onClick={() => togglePlatform(scanAutoSetting)}
+              disabled={togglingKey === scanAutoSetting.key}
+              className={cn(
+                'relative w-10 h-5.5 rounded-full transition-colors shrink-0 disabled:opacity-50',
+                scanAutoSetting.maskedValue === 'true'
+                  ? 'bg-[var(--accent-blue)]'
+                  : 'bg-[var(--bg-hover)] border border-[var(--card-border)]',
+              )}
+            >
+              <span
+                className={cn(
+                  'absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform',
+                  scanAutoSetting.maskedValue === 'true' && 'translate-x-4.5',
+                )}
+              />
+            </button>
+          )}
+        </div>
+
+        <div className="divide-y divide-[var(--border-subtle)]">
+          <NumericSettingRow
+            settingKey="viral_multiplier"
+            label="爆帖倍数阈值"
+            description="互动量达到该来源近期均值的多少倍才算爆帖（默认 5）"
+            settings={settings}
+            onSaved={handleSettingSaved}
+          />
+          <NumericSettingRow
+            settingKey="viral_top_n"
+            label="爆帖 Top N"
+            description="每轮扫描中互动量排名前几的内容直接算爆帖（默认 5）"
+            settings={settings}
+            onSaved={handleSettingSaved}
+          />
+          <NumericSettingRow
+            settingKey="viral_baseline_window"
+            label="基线窗口大小"
+            description="计算近期均值时回看的历史条数（默认 20）"
+            settings={settings}
+            onSaved={handleSettingSaved}
+          />
+          <NumericSettingRow
+            settingKey="viral_min_baseline_samples"
+            label="基线最小样本数"
+            description="历史数据不足这个数量时不判定爆帖（默认 5）"
+            settings={settings}
+            onSaved={handleSettingSaved}
+          />
+          <NumericSettingRow
+            settingKey="scraper_min_poll_interval_minutes"
+            label="账号抓取保护间隔（分钟）"
+            description="同一监控账号两次抓取之间的最小间隔，跨 TikHub 和小号抓取统一生效，0 表示不限制"
+            settings={settings}
+            onSaved={handleSettingSaved}
+          />
+        </div>
       </section>
     </div>
   );

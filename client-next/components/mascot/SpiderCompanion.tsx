@@ -314,7 +314,7 @@ export function SpiderCompanion() {
   if (!mounted) return null;
 
   return (
-    <div className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-40" ref={popoverRef}>
+    <div className="print:hidden fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-40" ref={popoverRef}>
       <AnimatePresence>
         {open && (
           <m.div

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import OpenAI from 'openai';
+import { getBeijingDate, shiftDate } from './beijing-date';
 
 export interface DigestHighlight {
   title: string;
@@ -61,31 +62,14 @@ export class DigestService {
     this.model = process.env.MODEL_NAME ?? 'qwen-coder-turbo';
   }
 
-  getBeijingDatePublic(): string { return this.getBeijingDate(); }
-
-  private getBeijingDate(offsetDays = 0): string {
-    const now = new Date();
-    const beijing = new Date(now.getTime() + 8 * 60 * 60 * 1000 + offsetDays * 86400000);
-    return beijing.toISOString().slice(0, 10);
-  }
-
-  /** Add `offsetDays` to a YYYY-MM-DD calendar date string.
-   *  Parse as UTC midnight so getUTCDate()/toISOString() operate on the same
-   *  calendar date as the input. Using a +08:00 offset here shifted the UTC
-   *  instant back to the previous day, so the result was off by one — the
-   *  digest ended up summarizing two days prior instead of one. */
-  private shiftDate(date: string, offsetDays: number): string {
-    const d = new Date(`${date}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + offsetDays);
-    return d.toISOString().slice(0, 10);
-  }
+  getBeijingDatePublic(): string { return getBeijingDate(); }
 
   async generateDigest(date: string): Promise<void> {
     // The digest dated `date` summarizes the *previous* Beijing day's hotspots
     // — matches TLDR-style morning newsletter convention. When the 08:00 cron
     // fires on day N, the "day N digest" is what users open and it covers
     // everything that happened on day N-1.
-    const contentDate = this.shiftDate(date, -1);
+    const contentDate = shiftDate(date, -1);
     const dateStart = new Date(`${contentDate}T00:00:00+08:00`);
     const dateEnd = new Date(`${contentDate}T23:59:59+08:00`);
 
@@ -147,7 +131,7 @@ export class DigestService {
    *  local TZ (Docker images often default to UTC, dev machines vary). */
   @Cron('0 5 8 * * *', { timeZone: 'Asia/Shanghai' })
   async scheduledDigest(): Promise<void> {
-    const today = this.getBeijingDate(0);
+    const today = getBeijingDate(0);
     await this.generateDigest(today);
   }
 
@@ -158,7 +142,7 @@ export class DigestService {
   }
 
   async getTodayDigest() {
-    return this.getDigestByDate(this.getBeijingDate());
+    return this.getDigestByDate(getBeijingDate());
   }
 
   async getRecentDigests(days = 62) {
@@ -229,7 +213,8 @@ ${numbered}
 
 规则：
 - summary：必须是简体中文短句（20字以内），不要用英文标题
-- highlights：选最重要的 3-5 条，每条都必须填写 whyImportant（真正洞察，不要写"这标志着..."这种套话）和 affects（至少 2 个具体方向标签），不能留空。**重要：避免同一主题（如同一模型的多个相关报道）占据多个重点位，优先覆盖不同领域/公司的重大事件，确保重点的多样性**
+- highlights：选最重要的 3-5 条，每条都必须填写 whyImportant（真正洞察，不要写「这标志着...」这种套话）和 affects（至少 2 个具体方向标签），不能留空。**重要：避免同一主题（如同一模型的多个相关报道）占据多个重点位，优先覆盖不同领域/公司的重大事件，确保重点的多样性**
+- 字符串值内如需引用具体词语或短语，一律使用中文书名号「」，不要使用英文双引号 "（会破坏 JSON 格式）
 - domestic：国内公司（阿里/腾讯/字节/百度/华为/DeepSeek/Kimi/商汤等），最多 8 条
 - international：OpenAI/Anthropic/Google/Meta/xAI/Microsoft 等，最多 8 条
 - modelIntel：涉及模型发布/更新/定价/Benchmark/Context Length 的，最多 6 条

@@ -14,6 +14,7 @@ import {
   Sparkles,
   MessageSquare,
   Users,
+  BookOpen,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -48,6 +49,7 @@ const NAV_GROUPS: NavGroup[] = [
       { path: "/chat", label: "AI 问答", icon: <MessageSquare className="w-4 h-4" />, accent: "text-indigo-400" },
       { path: "/agent", label: "Agent 接入", icon: <Plug className="w-4 h-4" />, accent: "text-cyan-400" },
       { path: "/monitored-accounts", label: "监控账号", icon: <Users className="w-4 h-4" />, accent: "text-rose-400" },
+      { path: "/platform-rules", label: "平台规则", icon: <BookOpen className="w-4 h-4" />, accent: "text-lime-400" },
       { path: "/settings", label: "设置", icon: <Settings className="w-4 h-4" />, accent: "text-orange-400" },
       { path: "/changelog", label: "更新日志", icon: <History className="w-4 h-4" />, accent: "text-pink-400" },
       { path: "/about", label: "关于", icon: <Info className="w-4 h-4" />, accent: "text-slate-400" },

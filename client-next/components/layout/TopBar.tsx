@@ -9,7 +9,7 @@ interface TopBarProps {
 
 export function TopBar({ onMenuClick, theme, onThemeToggle }: TopBarProps) {
   return (
-    <header className="flex items-center justify-between h-12 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+    <header className="print:hidden flex items-center justify-between h-12 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
       <button
         type="button"
         onClick={onMenuClick}

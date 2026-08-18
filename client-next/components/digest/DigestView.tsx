@@ -11,6 +11,7 @@ import { digestJobs } from '../../services/digestJobs';
 import { getSourceIcon, getSourceLabel } from '../../lib/sourceMeta';
 import { BackToTopFor } from '../common/BackToTop';
 import { Skeleton, SkeletonList } from '../common/Loader';
+import { TopicRecommendationSection } from './TopicRecommendationSection';
 import { cn } from '../../lib/utils';
 import type {
   DailyDigest,
@@ -627,6 +628,13 @@ export function DigestView({
         </div>
 
         <div className="flex-1 flex flex-col px-6 py-6 max-w-3xl">
+          {/* Independent of the news-digest state below — separate data
+              source (isViral hotspots), so it renders even before the news
+              digest for this date has been generated. */}
+          <div className="mb-8">
+            <TopicRecommendationSection date={selectedDate} />
+          </div>
+
           {loading ? (
             <LoadingSkeleton />
           ) : !hasContent ? (

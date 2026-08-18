@@ -17,6 +17,8 @@ import { flagViralTweets, type ViralCandidate } from '../scheduler/virality';
 import { parseMedia } from '../utils/parse-media';
 import { monitoredAccountSource } from './source-key';
 import { buildMonitoredAccountScoring } from './monitored-account-scoring';
+import { filterAccountsForCooldown } from './poll-cooldown';
+import { SchedulerConfigService } from '../settings/scheduler-config.service';
 
 export const MONITORABLE_PLATFORMS = ['twitter', 'instagram', 'xiaohongshu', 'tiktok', 'wechat_mp', 'wechat_channels'] as const;
 export type MonitorablePlatform = (typeof MONITORABLE_PLATFORMS)[number];
@@ -51,10 +53,14 @@ export class MonitoredAccountsService {
     private readonly tiktokAdapter: TiktokTikHubAdapter,
     private readonly wechatMpAdapter: WechatMpTikHubAdapter,
     private readonly wechatChannelsAdapter: WechatChannelsTikHubAdapter,
+    private readonly schedulerConfig: SchedulerConfigService,
   ) {}
 
   findAll() {
-    return this.prisma.monitoredAccount.findMany({ orderBy: { createdAt: 'desc' } });
+    return this.prisma.monitoredAccount.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { contentProfile: { select: { status: true } } },
+    });
   }
 
   async create(data: { platform: string; handle: string; label?: string; viralMultiplierOverride?: number | null }) {
@@ -106,11 +112,14 @@ export class MonitoredAccountsService {
     }
   }
 
-  /** On-demand single-account fetch for the "立即轮询" button — reuses ingestAccounts([account]). */
+  /** On-demand single-account fetch for the "立即轮询" button — reuses
+   *  ingestAccounts([account]), explicitly bypassing the poll cooldown since a
+   *  deliberate single click should never be silently dropped by a cooldown
+   *  that exists to protect broad scheduled rounds. */
   async pollNow(id: string): Promise<{ created: number; viralCount: number }> {
     const account = await this.prisma.monitoredAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('monitored account not found');
-    return this.ingestAccounts([account]);
+    return this.ingestAccounts([account], { enforceCooldown: false });
   }
 
   /**
@@ -194,9 +203,34 @@ export class MonitoredAccountsService {
    * hotspot.scheduler.ts::processXAccounts) — only the isCurated/qualityScore
    * floor applies. Runs the shared flagViralTweets baseline+multiplier
    * detection, using each account's own viralMultiplierOverride when set.
+   *
+   * `enforceCooldown` (default true) filters out accounts polled within
+   * `scraper_min_poll_interval_minutes` of now — uniformly protects every
+   * platform's fetch path (TikHub- and twscrape-backed alike) from being
+   * hammered by an overlapping scheduled round. pollNow() explicitly opts out.
    */
-  async ingestAccounts(accounts: MonitoredAccount[]): Promise<{ created: number; viralCount: number }> {
+  async ingestAccounts(
+    accounts: MonitoredAccount[],
+    opts: { enforceCooldown?: boolean } = {},
+  ): Promise<{ created: number; viralCount: number }> {
     if (accounts.length === 0) return { created: 0, viralCount: 0 };
+
+    const enforceCooldown = opts.enforceCooldown ?? true;
+    let eligible = accounts;
+    if (enforceCooldown) {
+      const cooldownMinutes = await this.schedulerConfig.getScraperMinPollIntervalMinutes();
+      eligible = filterAccountsForCooldown(accounts, cooldownMinutes);
+      const skipped = accounts.length - eligible.length;
+      if (skipped > 0) {
+        this.logger.log(`👤 Skipping ${skipped} account(s) still within the ${cooldownMinutes}min poll cooldown`);
+      }
+    }
+    if (eligible.length === 0) return { created: 0, viralCount: 0 };
+
+    await this.prisma.monitoredAccount.updateMany({
+      where: { id: { in: eligible.map((a) => a.id) } },
+      data: { lastPolledAt: new Date() },
+    });
 
     const adapterMap: Record<string, (handle: string) => Promise<SearchResult[]>> = {
       // Goes through TwitterSourceService (TikHub, falling back to the
@@ -213,7 +247,7 @@ export class MonitoredAccountsService {
     type Item = { item: SearchResult; account: MonitoredAccount };
 
     const settled = await Promise.allSettled(
-      accounts.map(async (acc): Promise<Item[]> => {
+      eligible.map(async (acc): Promise<Item[]> => {
         const fn = adapterMap[acc.platform];
         if (!fn) return [];
         const items = await fn(acc.handle);
@@ -383,7 +417,7 @@ export class MonitoredAccountsService {
       }
     }
 
-    const viralCount = await flagViralTweets(this.prisma, createdForViral);
+    const viralCount = await flagViralTweets(this.prisma, createdForViral, await this.schedulerConfig.getViralThresholds());
     this.logger.log(`👤 Monitored accounts done: ${created} new items${viralCount > 0 ? `, ${viralCount} flagged viral` : ''}`);
     return { created, viralCount };
   }

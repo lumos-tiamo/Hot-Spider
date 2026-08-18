@@ -17,6 +17,7 @@ import { EntitiesModule } from './entities/entities.module';
 import { MediaModule } from './media/media.module';
 import { MonitoredAccountsModule } from './monitored-accounts/monitored-accounts.module';
 import { McpModule } from './mcp/mcp.module';
+import { PlatformRulesModule } from './platform-rules/platform-rules.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { McpModule } from './mcp/mcp.module';
     MediaModule,
     MonitoredAccountsModule,
     McpModule,
+    PlatformRulesModule,
   ],
   controllers: [AppController],
 })

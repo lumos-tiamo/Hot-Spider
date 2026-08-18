@@ -33,7 +33,7 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
     <MotionConfig reducedMotion="user">
     <div className="flex h-dvh overflow-hidden bg-[var(--bg-base)] text-[var(--text-primary)]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-60 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <aside className="print:hidden hidden lg:flex flex-col w-60 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <Sidebar unreadCount={unreadCount} />
       </aside>
 
@@ -77,7 +77,7 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
         <TopBar onMenuClick={() => setSidebarOpen(true)} theme={theme} onThemeToggle={toggleTheme} />
 
         {/* Mobile Bottom Nav */}
-        <div className="fixed bottom-0 left-0 right-0 z-40 flex lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="print:hidden fixed bottom-0 left-0 right-0 z-40 flex lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           {MOBILE_NAV.map(({ path, label, Icon }) => {
             const active = pathname === path;
             const handleTap = () => {

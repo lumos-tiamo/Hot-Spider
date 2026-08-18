@@ -79,6 +79,10 @@ interface HotspotCardProps {
   onToggleContent?: (id: string) => void;
   /** Skip the mount fade-in (used on list refreshes so the list doesn't re-flash) */
   disableEntrance?: boolean;
+  /** Distilled per-account content-strategy patterns (see ContentProfileCard) —
+   *  offered as extra style quick-fill buttons alongside the 5 generic presets,
+   *  when this card is rendered inside that account's own post list. */
+  accountPatterns?: { label: string; value: string }[];
 }
 
 export function HotspotCard({
@@ -89,6 +93,7 @@ export function HotspotCard({
   onToggleReason,
   onToggleContent,
   disableEntrance = false,
+  accountPatterns,
 }: HotspotCardProps) {
   // Local state fallback when parent doesn't manage expansion
   const [localReasonOpen, setLocalReasonOpen] = useState(false);
@@ -453,6 +458,22 @@ export function HotspotCard({
                           styleInput === preset.value
                             ? 'border-[var(--accent-blue)] text-[var(--accent-blue)] dark:border-blue-400 dark:text-blue-400'
                             : 'border-[var(--card-border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    {accountPatterns?.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setStyleInput(preset.value)}
+                        title={preset.value}
+                        className={cn(
+                          'px-1.5 py-0.5 rounded text-[10px] border transition-colors',
+                          styleInput === preset.value
+                            ? 'border-violet-400 text-violet-400'
+                            : 'border-violet-400/40 text-violet-400/70 hover:text-violet-400'
                         )}
                       >
                         {preset.label}

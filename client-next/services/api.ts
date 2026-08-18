@@ -245,6 +245,30 @@ export interface MonitoredAccount {
   isActive: boolean;
   createdAt: string;
   viralMultiplierOverride: number | null;
+  contentProfile?: { status: string } | null;
+}
+
+export interface DistilledPattern {
+  id: string;
+  patternType: 'copywriting' | 'operations';
+  interpretation: string;
+  execution: string;
+  futureTrigger: string;
+  boundary: string;
+  evidenceHotspotIds: string[];
+  evidenceHotspots: Array<{ id: string; title: string; url: string; likeCount: number | null }>;
+}
+
+export interface AccountContentProfile {
+  id: string;
+  accountId: string;
+  patterns: string; // JSON-encoded DistilledPattern[] — parse before use
+  domain: string | null;
+  styleSummary: string | null;
+  sourceCount: number;
+  status: 'done' | 'failed' | 'insufficient_data';
+  errorMessage: string | null;
+  generatedAt: string;
 }
 
 export const monitoredAccountsApi = {
@@ -279,6 +303,12 @@ export const monitoredAccountsApi = {
 
   delete: (id: string) =>
     request<void>(`/monitored-accounts/${id}`, { method: 'DELETE' }),
+
+  distill: (id: string) =>
+    request<AccountContentProfile>(`/monitored-accounts/${id}/distill`, { method: 'POST' }),
+
+  getContentProfile: (id: string) =>
+    request<AccountContentProfile | null>(`/monitored-accounts/${id}/content-profile`),
 };
 
 // Twitter scraper fallback — colleagues each register their own throwaway
@@ -360,6 +390,36 @@ export const digestApi = {
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
       return r.json();
     }),
+};
+
+export const topicRecommendationApi = {
+  getByDate: (date: string) =>
+    fetch(`/api/topic-recommendations/${date}`)
+      .then(r => (r.ok ? r.text() : ''))
+      .then(text => (text.trim() ? JSON.parse(text) : null)),
+  generate: (date?: string) =>
+    fetch(`/api/topic-recommendations/generate${date ? `?date=${date}` : ''}`, { method: 'POST' }).then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
+      return r.json();
+    }),
+};
+
+export interface PlatformRule {
+  id: string;
+  platform: string;
+  category: 'algorithm' | 'account_health' | 'aeo_market_gap';
+  title: string;
+  body: string;
+  sourceNote: string | null;
+  sourceTier: 'primary' | 'secondary';
+  sourceUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const platformRulesApi = {
+  getAll: (platform?: string) =>
+    request<PlatformRule[]>(`/platform-rules${platform ? `?platform=${platform}` : ''}`),
 };
 
 export interface ChatSession {

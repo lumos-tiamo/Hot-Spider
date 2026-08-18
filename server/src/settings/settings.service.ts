@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TikHubConfigService } from '../tikhub/tikhub-config.service';
+import { SchedulerConfigService } from './scheduler-config.service';
 
 /**
  * key -> is_secret. Single source of truth for which settings exist at all —
@@ -28,6 +29,20 @@ export const KNOWN_SETTINGS: Record<string, boolean> = {
   // twitter circuit trips or a call genuinely fails. Off by default — zero
   // behavior change unless a team explicitly opts in.
   twitter_scraper_enabled: false,
+  // Scan control + viral-detection thresholds (SchedulerConfigService). Scanning
+  // is manual-only by default (see hotspot.scheduler.ts's two @Cron guards) —
+  // this must be explicitly switched on to restore the old always-on cadence.
+  scan_auto_enabled: false,
+  viral_multiplier: false,
+  viral_top_n: false,
+  viral_baseline_window: false,
+  viral_min_baseline_samples: false,
+  // Minimum minutes between polls of the same monitored account, applied
+  // uniformly across TikHub- and twscrape-backed platforms — protects our own
+  // scraping infra from the exact rate-limit incident this setting exists to
+  // prevent (see project notes: a shared twscrape account polled by two
+  // independent processes compounded into real Twitter-side rate-limiting).
+  scraper_min_poll_interval_minutes: false,
 };
 
 export interface SettingOut {
@@ -50,6 +65,7 @@ export class SettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tikhubConfig: TikHubConfigService,
+    private readonly schedulerConfig: SchedulerConfigService,
   ) {}
 
   async findAll(): Promise<SettingOut[]> {
@@ -75,10 +91,11 @@ export class SettingsService {
       create: { key, value },
     });
 
-    // The scheduler's TikHubClient caches the resolved key/toggles for a few
-    // seconds (see TikHubConfigService) — clear on write so this takes effect
-    // on the very next tick instead of waiting out the cache TTL.
+    // Both config readers cache resolved settings for a few seconds — clear on
+    // write so this takes effect on the very next tick instead of waiting out
+    // the cache TTL.
     this.tikhubConfig.clearCache();
+    this.schedulerConfig.clearCache();
 
     const isSecret = KNOWN_SETTINGS[key];
     return { key, isSecret, isSet: true, maskedValue: isSecret ? mask(value) : value };
